@@ -100,7 +100,7 @@ $lines = fn(?string $text) => array_filter(array_map('trim', explode("\n", (stri
     <table width="100%" style="margin-top:4mm">
         <tr>
             <td width="50%" style="vertical-align:top">
-                <?php if ($bank): ?>
+                <?php if ($bank && !$bank->isPlaceholder()): ?>
                     <strong>Bank details</strong><br>
                     Name: <?= Html::encode($bank->acc_name) ?><br>
                     Account No: <?= Html::encode($bank->acc_no) ?><br>

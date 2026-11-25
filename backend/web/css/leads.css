@@ -25,7 +25,10 @@
 
 /* ── List cells ────────────────────────────────────────────────────── */
 .ui-page .ui-table .owner { white-space: normal; min-width: 110px; max-width: 150px; }
-.ui-page .ui-table .js-lead-status { width: 140px; }
+.ui-page .ui-table .js-lead-status { width: auto; min-width: 168px; }   /* fits "Waiting for Payment" */
+/* Contact: keep an email whole on one line (… when too long, full address on hover) */
+.ui-page .ui-table td.contact { max-width: 210px; }
+.ui-page .ui-table td.contact .c-line { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ui-page .ui-table .js-lead-active { width: 96px; }
 
 @media (max-width: 767.98px) {
@@ -78,3 +81,5 @@
 .ui-page .lead-dup-alert ul { margin: .25rem 0 0; padding-left: 1.1rem; }
 .ui-page .lead-estimate { font-size: .82rem; background: var(--ui-neutral-bg); border-radius: var(--app-radius-sm, 6px); padding: .5rem .7rem; margin-top: .4rem; }
 .ui-page .lead-estimate .btn-link { padding: 0 .25rem; font-size: .82rem; }
+/* Client column keeps room for a full name ("Vikram Reddy") next to the wider status select */
+.ui-page .ui-table td.cell-title { min-width: 170px; }

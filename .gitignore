@@ -95,3 +95,18 @@ desktop.ini
 
 # Reference admin panel (local copy for comparison only — never commit)
 /__admin/
+
+# ─── Notes, analysis & scratch files (kept locally, not in the repo) ──
+*.md
+!/README.md
+!/LICENSE.md
+/*.txt
+/docs/
+
+# ─── Archives / exports ───────────────────────────────────────
+*.zip
+*.rar
+*.7z
+*.tar
+*.tar.gz
+*.tgz

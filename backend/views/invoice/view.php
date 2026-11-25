@@ -27,7 +27,7 @@ $openParam   = Yii::$app->request->get('open', '');
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Invoice <?= Html::encode($model->invoice_no ?: '#' . $model->id) ?></title>
+<title>Invoice <?= Html::encode($model->invoice_no ?: '#' . $model->id) ?> — <?= Html::encode(Yii::$app->params['app.name'] ?? 'Green Divine') ?></title>
 
 <!-- Bootstrap 5 + Icons -->
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css">
@@ -83,6 +83,15 @@ html, body, #invoice_div, #printdiv {
         <a href="<?= Url::to(['download-pdf', 'id' => $model->id]) ?>" class="btn btn-secondary btn-sm" target="_blank">
             <i class="bi bi-file-earmark-pdf"></i> Download PDF
         </a>
+    <?php endif; ?>
+    <?php if ($model->client_id && \common\components\UserAccess::checkAccess('client/view')): ?>
+        <a href="<?= Url::to(['/client/view', 'id' => $model->client_id]) ?>" class="btn btn-outline-secondary btn-sm" title="Client"><i class="bi bi-person"></i> <?= \yii\helpers\Html::encode($model->client->client_name ?? 'Client') ?></a>
+    <?php endif; ?>
+    <?php if ($model->quotation_id && $model->quotation && \common\components\UserAccess::checkAccess('client-quotation/view')): ?>
+        <a href="<?= Url::to(['/client-quotation/view', 'id' => $model->quotation_id]) ?>" class="btn btn-outline-secondary btn-sm" title="Quotation"><i class="bi bi-file-earmark-text"></i> <?= \yii\helpers\Html::encode($model->quotation->quote_no) ?></a>
+    <?php endif; ?>
+    <?php if (!$isDraft && !$isCancelled && (int) $model->payment_status !== 2 && (int) $model->invoice_role === 1 && \common\components\UserAccess::checkAccess('invoice/create-receipt')): ?>
+        <a href="<?= Url::to(['create-receipt', 'invoice_id' => $model->id]) ?>" class="btn btn-success btn-sm"><i class="bi bi-cash-coin"></i> Record payment</a>
     <?php endif; ?>
     <a href="<?= Url::to([$isProforma ? 'proforma' : 'index']) ?>" class="btn btn-outline-secondary btn-sm">
         <i class="bi bi-arrow-left"></i> Back

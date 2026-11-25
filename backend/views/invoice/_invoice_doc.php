@@ -45,7 +45,14 @@ $displayInvoiceNo = trim((string)($model->invoice_no ?? '')) !== ''
                         <?php if ((int)$model->invoice_role === 2): // Proforma — matches Yii1: text only, no number ?>
                             <p style="margin:0 0 4px 0;">Proforma Invoice</p>
                         <?php endif; ?>
-                        <p style="margin:0 0 4px 0;"><strong>Date:</strong> <?= $model->invoice_date ? date('Y-m-d', strtotime($model->invoice_date)) : '' ?></p>
+                        <p style="margin:0 0 4px 0;"><strong>Date:</strong> <?= $model->invoice_date ? date('d M Y', strtotime($model->invoice_date)) : '' ?></p>
+                        <?php // Our tax IDs (Settings → Company Settings) — a GST invoice must show the supplier's GSTIN. ?>
+                        <?php if (($__gstin = \backend\components\Company::get('gstin')) !== ''): ?>
+                        <p style="margin:0 0 4px 0;"><strong>GSTIN:</strong> <?= htmlspecialchars($__gstin) ?></p>
+                        <?php endif; ?>
+                        <?php if (($__pan = \backend\components\Company::get('pan')) !== ''): ?>
+                        <p style="margin:0 0 4px 0;"><strong>PAN:</strong> <?= htmlspecialchars($__pan) ?></p>
+                        <?php endif; ?>
                         <?php if (isset($model->lut_arn) && $model->lut_arn != ""): ?>
                         <p style="margin:0 0 4px 0;"><strong>LUT ARN : </strong> <?= htmlspecialchars($model->lut_arn) ?></p>
                         <?php endif; ?>
@@ -225,7 +232,7 @@ $displayInvoiceNo = trim((string)($model->invoice_no ?? '')) !== ''
 
     </div>
 
-    <?php if (isset($model->bank) && !empty($model->bank)): ?>
+    <?php if (!empty($model->bank) && !$model->bank->isPlaceholder()): // placeholder accounts are never printed ?>
     <div id="movingElement">
         <div>
             <h5 style="padding:10px; text-align:center; font-weight:800; width:780px; margin:auto;">PAYMENT BANK DETAILS</h5>

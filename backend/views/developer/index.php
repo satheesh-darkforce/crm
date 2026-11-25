@@ -1,6 +1,7 @@
 <?php
 /** @var \yii\web\View $this */
 /** @var \yii\data\ActiveDataProvider $dataProvider */
+/** @var array $tabCounts */
 
 use backend\models\Developer;
 use common\components\UserAccess;
@@ -20,61 +21,17 @@ $total      = $dataProvider->getTotalCount();
     <div class="ui-head">
         <div>
             <h1>Employees</h1>
-            <div class="ui-sub"><?= $total ?> employee<?= $total != 1 ? 's' : '' ?></div>
+            <div class="ui-sub"><?= $total ?> <?= $total != 1 ? 'people' : 'person' ?> shown</div>
         </div>
         <div class="ui-actions">
-            <?= Html::a('<i class="fas fa-arrow-down"></i> Export Active', ['export-employees'], ['class' => 'btn btn-sm btn-outline-success', 'encode' => false]) ?>
-            <?= Html::a('<i class="fas fa-arrow-down"></i> Export Ex-Employees', ['export-ex-employees'], ['class' => 'btn btn-sm btn-outline-secondary', 'encode' => false]) ?>
-            <?= Html::a('+ Add Employee', ['create'], ['class' => 'btn btn-primary btn-sm']) ?>
+            <?= Html::a('<i class="fas fa-file-excel me-1"></i>Export', ['export-employees'], ['class' => 'btn btn-sm btn-outline-success', 'encode' => false, 'title' => 'Download active employees as Excel']) ?>
+            <?php if (UserAccess::checkAccess('developer/create')): ?>
+            <?= Html::a('<i class="fas fa-plus me-1"></i>Add Employee', ['create'], ['class' => 'btn btn-primary btn-sm', 'encode' => false]) ?>
+            <?php endif; ?>
         </div>
     </div>
 
-    <!-- Filters -->
-    <div class="card border-0 shadow-sm mb-3">
-        <div class="card-body py-2 px-3">
-            <?php
-            $req = Yii::$app->request;
-            $hasFilter = $req->get('name') || $req->get('designation') || $req->get('email') || $req->get('mobile')
-                || ($req->get('department') !== null && $req->get('department') !== '');
-            ?>
-            <form method="get" class="row g-2 align-items-center">
-                <div class="col-md-2">
-                    <input type="text" name="name" value="<?= Html::encode($req->get('name')) ?>"
-                           class="form-control form-control-sm" placeholder="Name…">
-                </div>
-                <div class="col-md-2">
-                    <input type="text" name="designation" value="<?= Html::encode($req->get('designation')) ?>"
-                           class="form-control form-control-sm" placeholder="Designation…">
-                </div>
-                <div class="col-md-2">
-                    <?= Select2::widget([
-                        'name'          => 'department',
-                        'value'         => $req->get('department'),
-                        'data'          => ['' => 'All Departments'] + Developer::$departments,
-                        'options'       => ['placeholder' => 'All Departments'],
-                        'pluginOptions' => ['allowClear' => true, 'width' => '100%'],
-                    ]) ?>
-                </div>
-                <div class="col-md-2">
-                    <input type="text" name="email" value="<?= Html::encode($req->get('email')) ?>"
-                           class="form-control form-control-sm" placeholder="Email…">
-                </div>
-                <div class="col-md-2">
-                    <input type="text" name="mobile" value="<?= Html::encode($req->get('mobile')) ?>"
-                           class="form-control form-control-sm" placeholder="Phone…">
-                </div>
-                <div class="col-auto">
-                    <button class="btn btn-secondary btn-sm">Search</button>
-                    <?php if ($hasFilter): ?>
-                        <?= Html::a('Clear', ['index'], ['class' => 'btn btn-outline-secondary btn-sm']) ?>
-                    <?php endif; ?>
-                </div>
-                <div class="col-auto ms-auto">
-                    <?= Html::a('Ex-Employees', ['ex-employees'], ['class' => 'btn btn-outline-secondary btn-sm']) ?>
-                </div>
-            </form>
-        </div>
-    </div>
+    <?= $this->render('_list-filters', ['current' => 'active', 'tabCounts' => $tabCounts]) ?>
 
     <!-- Table -->
     <div class="card border-0 shadow-sm">
@@ -94,7 +51,7 @@ $total      = $dataProvider->getTotalCount();
                 </thead>
                 <tbody>
                 <?php if (empty($models)): ?>
-                    <tr><td colspan="8" class="text-center text-muted py-5">No developers found.</td></tr>
+                    <tr><td colspan="8" class="text-center text-muted py-5">No employees found.</td></tr>
                 <?php else: ?>
                     <?php foreach ($models as $i => $dev): ?>
                     <tr>
@@ -104,9 +61,10 @@ $total      = $dataProvider->getTotalCount();
                                class="fw-semibold text-decoration-none text-dark">
                                 <?= Html::encode($dev->developer_name) ?>
                             </a>
-                            <?php if ($dev->email_id): ?>
-                                <div class="text-muted" style="font-size:.75rem"><?= Html::encode($dev->email_id) ?></div>
-                            <?php endif; ?>
+                            <div class="text-muted" style="font-size:.75rem">
+                                <?php if ($dev->user): ?><i class="fas fa-user-circle me-1" title="Login username"></i><?= Html::encode($dev->user->username) ?><?php else: ?><span class="text-warning-emphasis"><i class="fas fa-user-slash me-1"></i>No login</span><?php endif; ?>
+                                <?php if ($dev->email_id): ?> · <?= Html::encode($dev->email_id) ?><?php endif; ?>
+                            </div>
                         </td>
                         <td class="text-muted small"><?= Html::encode($dev->designation ?? '—') ?></td>
                         <td>
@@ -156,6 +114,10 @@ $total      = $dataProvider->getTotalCount();
                                     <?php if (UserAccess::checkAccess('developer/update')): ?>
                                     <li><?= Html::a('Edit', ['update', 'id' => $dev->id], ['class' => 'dropdown-item']) ?></li>
                                     <?php endif; ?>
+                                    <?php if ($dev->user && UserAccess::checkAccess('developer/reset-password')): ?>
+                                    <li><button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#resetModal"
+                                                data-id="<?= $dev->id ?>" data-name="<?= Html::encode($dev->developer_name) ?>" data-username="<?= Html::encode($dev->user->username) ?>">Reset password</button></li>
+                                    <?php endif; ?>
                                     <?php if (UserAccess::checkAccess('salary-allowance/index')): ?>
                                     <li><hr class="dropdown-divider"></li>
                                     <li><?= Html::a('Allowances &amp; Deductions', ['/salary-allowance/developer', 'id' => $dev->id], ['class' => 'dropdown-item', 'encode' => false]) ?></li>
@@ -175,10 +137,9 @@ $total      = $dataProvider->getTotalCount();
                                     */ ?>
                                     <?php if (UserAccess::checkAccess('developer/delete')): ?>
                                     <li><hr class="dropdown-divider"></li>
-                                    <li><?= Html::a('Deactivate', ['delete', 'id' => $dev->id], [
-                                        'class' => 'dropdown-item text-danger',
-                                        'data-method' => 'post', 'data-confirm' => 'Deactivate ' . Html::encode($dev->developer_name) . '?',
-                                    ]) ?></li>
+                                    <li><button type="button" class="dropdown-item text-danger" data-bs-toggle="modal" data-bs-target="#deactivateModal"
+                                        data-id="<?= $dev->id ?>" data-name="<?= Html::encode($dev->developer_name) ?>"
+                                        data-doj="<?= Html::encode($dev->doj && $dev->doj !== '0000-00-00' ? $dev->doj : '') ?>"><i class="fas fa-user-minus me-2"></i>Move to Ex-Employees</button></li>
                                     <?php endif; ?>
                                 </ul>
                             </div>
@@ -199,36 +160,10 @@ $total      = $dataProvider->getTotalCount();
     </div>
 </div>
 
-<!-- Reset Password Modal -->
-<div class="modal fade" id="resetModal" tabindex="-1">
-    <div class="modal-dialog modal-sm">
-        <div class="modal-content">
-            <form method="post" id="resetForm" action="">
-                <?= Html::hiddenInput(Yii::$app->request->csrfParam, Yii::$app->request->getCsrfToken()) ?>
-                <div class="modal-header">
-                    <h6 class="modal-title fw-semibold">Reset Password</h6>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-                </div>
-                <div class="modal-body">
-                    <p class="text-muted small mb-2">Employee: <strong id="resetName"></strong></p>
-                    <input type="password" name="new_password" class="form-control form-control-sm"
-                           placeholder="New password" required minlength="6" autocomplete="new-password">
-                </div>
-                <div class="modal-footer py-2">
-                    <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-sm btn-warning">Reset</button>
-                </div>
-            </form>
-        </div>
-    </div>
-</div>
-<script>
-document.getElementById('resetModal')?.addEventListener('show.bs.modal', function(e) {
-    var btn = e.relatedTarget;
-    document.getElementById('resetName').textContent = btn.getAttribute('data-name');
-    document.getElementById('resetForm').action = '/user/reset-password?id=' + btn.getAttribute('data-id');
-});
-</script>
+<?= $this->render('_reset-password-modal', ['return' => 'index']) ?>
+<?php if (UserAccess::checkAccess('developer/delete')): ?>
+<?= $this->render('_status-modals', ['return' => 'index']) ?>
+<?php endif; ?>
 
 <?php if (UserAccess::checkAccess('developer/update-emp-code')): ?>
 <!-- Update Emp Code Modal -->

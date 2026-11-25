@@ -11,7 +11,10 @@ return [
     'id' => 'app-backend',
     'basePath' => dirname(__DIR__),
     'controllerNamespace' => 'backend\controllers',
-    'bootstrap' => ['log'],
+    // SettingsBootstrap: Company Settings (company details, logo, SMTP) override params.php.
+    'bootstrap' => ['log', \backend\components\SettingsBootstrap::class],
+    // After an admin sets / resets a password the person must choose their own first.
+    'as forcePasswordChange' => \backend\components\ForcePasswordChange::class,
     'modules' => [],
     'components' => [
         // ?v=<mtime> on every asset URL so browsers pick up CSS / JS changes straight away.

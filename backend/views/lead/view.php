@@ -57,9 +57,29 @@ $row = function (string $label, $value, bool $raw = false) {
             <?php if ($ls === Lead::LEAD_STATUS_CONVERTED && (int)$lead->is_client === 0 && UserAccess::checkAccess('lead/add-to-client')): ?>
                 <?= Html::a('<i class="fas fa-user-plus me-1"></i>Add To Client', ['add-to-client', 'id' => $lead->id], ['class' => 'btn btn-primary btn-sm', 'encode' => false]) ?>
             <?php endif; ?>
+            <?php if ($ls !== Lead::LEAD_STATUS_DROPPED && UserAccess::checkAccess('lead/create-quotation')): ?>
+                <?= Html::a('<i class="fas fa-file-signature me-1"></i>' . ($lead->getQuotations()->exists() ? 'New quotation' : 'Create quotation'), ['create-quotation', 'id' => $lead->id], ['class' => 'btn btn-primary btn-sm', 'encode' => false,
+                    'title' => $lead->client_id ? 'Quote this lead (client already linked)' : 'Creates the client from this lead and opens a quotation with suggested items']) ?>
+            <?php endif; ?>
             <?= Html::a('<i class="fas fa-arrow-left me-1"></i>Back', $backUrl, ['class' => 'btn btn-outline-secondary btn-sm', 'encode' => false]) ?>
         </div>
     </div>
+
+    <?php
+    // Linked records: client, quotations and their invoices.
+    $linked = [];
+    if ($lead->client_id && ($cl = $lead->client) && UserAccess::checkAccess('client/view')) {
+        $linked[] = ['icon' => 'user', 'label' => 'Client', 'text' => $cl->client_name, 'url' => ['/client/view', 'id' => $cl->id], 'tone' => 'accent'];
+    }
+    foreach ($lead->quotations as $lq) {
+        [$qp, $qt] = $lq->getQuoteStatusPill();
+        $linked[] = ['icon' => 'file-signature', 'label' => 'Quotation', 'text' => $lq->quote_no, 'sub' => $qp . ' · ₹' . number_format((float) ($lq->grand_total ?: $lq->estimation_cost), 0), 'url' => ['/client-quotation/view', 'id' => $lq->id], 'tone' => $qt];
+        foreach ($lq->invoices as $li) {
+            $linked[] = ['icon' => 'receipt', 'label' => 'Invoice', 'text' => $li->invoice_no ?: 'Draft', 'sub' => (int) $li->payment_status === 2 ? 'Paid' : ((int) $li->payment_status === 1 ? 'Part paid' : 'Unpaid'), 'url' => ['/invoice/view', 'id' => $li->id], 'tone' => (int) $li->payment_status === 2 ? 'success' : 'warning'];
+        }
+    }
+    ?>
+    <?= $this->render('@backend/views/_ui/_linked', ['items' => $linked, 'title' => 'Sales journey']) ?>
 
     <?= $this->render('_insight', ['lead' => $lead, 'insight' => $insight]) ?>
 

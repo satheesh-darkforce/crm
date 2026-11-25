@@ -36,15 +36,7 @@ class DeveloperController extends Controller
 
     public function actionIndex(): string
     {
-        $query = Developer::find()->where(['status' => 1])->orderBy(['id' => SORT_ASC]);
-
-        if ($v = Yii::$app->request->get('name'))        { $query->andWhere(['like', 'developer_name', $v]); }
-        if ($v = Yii::$app->request->get('designation')) { $query->andWhere(['like', 'designation', $v]); }
-        if ($v = Yii::$app->request->get('email'))       { $query->andWhere(['like', 'email_id', $v]); }
-        if ($v = Yii::$app->request->get('mobile'))      { $query->andWhere(['like', 'mobile', $v]); }
-
-        $dept = Yii::$app->request->get('department');
-        if ($dept !== null && $dept !== '') { $query->andWhere(['department' => (int)$dept]); }
+        $query = $this->applyListFilters(Developer::find()->where(['status' => 1])->orderBy(['id' => SORT_ASC]));
 
         $dataProvider = new ActiveDataProvider([
             'query'      => $query,
@@ -53,7 +45,39 @@ class DeveloperController extends Controller
 
         return $this->render('index', [
             'dataProvider' => $dataProvider,
+            'tabCounts'    => $this->listTabCounts(),
         ]);
+    }
+
+    /**
+     * Employee list filters: one search box (q) across name, code, email, phone and
+     * designation, plus department. The older per-field params still work for saved links.
+     */
+    private function applyListFilters(\yii\db\ActiveQuery $query): \yii\db\ActiveQuery
+    {
+        $req = Yii::$app->request;
+        if (($q = trim((string)$req->get('q', ''))) !== '') {
+            $query->andWhere(['or',
+                ['like', 'developer_name', $q], ['like', 'emp_code', $q], ['like', 'email_id', $q],
+                ['like', 'official_email_id', $q], ['like', 'mobile', $q], ['like', 'designation', $q],
+            ]);
+        }
+        if ($v = $req->get('name'))        { $query->andWhere(['like', 'developer_name', $v]); }
+        if ($v = $req->get('designation')) { $query->andWhere(['like', 'designation', $v]); }
+        if ($v = $req->get('email'))       { $query->andWhere(['like', 'email_id', $v]); }
+        if ($v = $req->get('mobile'))      { $query->andWhere(['like', 'mobile', $v]); }
+
+        $dept = $req->get('department');
+        if ($dept !== null && $dept !== '') { $query->andWhere(['department' => (int)$dept]); }
+        return $query;
+    }
+
+    /** Head-counts for the Active / Ex-Employees tabs. */
+    private function listTabCounts(): array
+    {
+        $rows = Developer::find()->select(['status', 'n' => 'COUNT(*)'])->groupBy('status')->asArray()->all();
+        $rows = array_column($rows, 'n', 'status');
+        return ['active' => (int)($rows[1] ?? 0), 'ex' => (int)($rows[0] ?? 0)];
     }
 
     public function actionView(int $id): string
@@ -117,25 +141,27 @@ class DeveloperController extends Controller
 
         if (Yii::$app->request->isPost) {
             $post         = Yii::$app->request->post();
-            $rawPassword  = trim($post['password'] ?? '');
-            $repeatPwd    = trim($post['repeatpassword'] ?? '');
+            $rawPassword  = is_string($post['password'] ?? null) ? $post['password'] : '';
+            $repeatPwd    = is_string($post['repeatpassword'] ?? null) ? $post['repeatpassword'] : '';
+            $developer->load($post, 'Developer'); // keep what was typed if we stop below
+            $user->username = is_string($post['username'] ?? null) ? trim($post['username']) : '';
 
-            if ($rawPassword === '') {
-                Yii::$app->session->setFlash('error', 'Password is required.');
+            if ($problem = User::passwordProblem($rawPassword, $user->username)) {
+                Yii::$app->session->setFlash('error', $problem);
                 return $this->render('create', compact('developer', 'user', 'suggestedEmpCode'));
             }
             if ($rawPassword !== $repeatPwd) {
-                Yii::$app->session->setFlash('error', 'Passwords do not match.');
+                Yii::$app->session->setFlash('error', 'The passwords do not match.');
                 return $this->render('create', compact('developer', 'user', 'suggestedEmpCode'));
             }
 
-            $user->username = trim($post['username'] ?? '');
             $user->usertype = User::TYPE_DEVELOPER;
             $user->status   = 1;
+            $user->force_password_change = !empty($post['force_change']) ? 1 : 0;
             $user->setPassword($rawPassword);
 
             if (!$user->validate()) {
-                Yii::$app->session->setFlash('error', implode(', ', $user->getFirstErrors()));
+                Yii::$app->session->setFlash('error', implode(' ', $user->getFirstErrors()));
                 return $this->render('create', compact('developer', 'user', 'suggestedEmpCode'));
             }
             if (!$user->save(false)) {
@@ -146,6 +172,12 @@ class DeveloperController extends Controller
             $developer->load($post, 'Developer');
             $developer->user_id = $user->user_id;
             $developer->status  = 1;
+
+            // Role & access preset chosen on the form (Developer::ACCESS_PRESETS).
+            $preset = (string)($post['access_preset'] ?? '');
+            if (isset(Developer::ACCESS_PRESETS[$preset])) {
+                $developer->access_permissions = implode(',', Developer::ACCESS_PRESETS[$preset]['perms']);
+            }
 
             // Emp code resolution. "Auto" = the field is blank, or still holds the
             // code we offered — i.e. the user did not choose it themselves.
@@ -193,7 +225,8 @@ class DeveloperController extends Controller
             }
 
             if ($saved) {
-                Yii::$app->session->setFlash('success', 'Employee created successfully.');
+                Yii::$app->session->setFlash('success', 'Employee created. They sign in with the username “' . $user->username . '”'
+                    . ((int) $user->force_password_change === 1 ? ' and will choose their own password at the first login.' : '.'));
                 return $this->redirect(['view', 'id' => $developer->id]);
             }
 
@@ -223,20 +256,43 @@ class DeveloperController extends Controller
         if ($developer->load(Yii::$app->request->post())) {
             // Optional password update (Yii1 resetpassword parity).
             // If left blank, the existing password is kept.
-            $rawPassword = trim(Yii::$app->request->post('password', ''));
-            $repeatPwd   = trim(Yii::$app->request->post('repeatpassword', ''));
+            $req         = Yii::$app->request;
+            $rawPassword = is_string($req->post('password')) ? $req->post('password') : '';
+            $repeatPwd   = is_string($req->post('repeatpassword')) ? $req->post('repeatpassword') : '';
+            $newUsername = is_string($req->post('username')) ? trim($req->post('username')) : null;
             $changePassword = $rawPassword !== '' || $repeatPwd !== '';
-            if ($changePassword) {
-                if (!$user) {
-                    Yii::$app->session->setFlash('error', 'Linked user account not found.');
+            $creatingLogin  = !$user && $newUsername !== null && $newUsername !== '';
+            $usernameChange = $user && $newUsername !== null && $newUsername !== $user->username;
+            if ($creatingLogin) {
+                // Employee without a login yet: create one now.
+                $user = new User(['usertype' => User::TYPE_DEVELOPER, 'status' => 1]);
+                if (!$changePassword) {
+                    Yii::$app->session->setFlash('error', 'Set a password to create the login for this employee.');
                     return $this->render('update', compact('developer', 'user'));
                 }
-                if (strlen($rawPassword) < 6) {
-                    Yii::$app->session->setFlash('error', 'Password must be at least 6 characters.');
+            }
+            if ($user && $newUsername === '' ) {
+                Yii::$app->session->setFlash('error', 'The username cannot be empty.');
+                return $this->render('update', compact('developer', 'user'));
+            }
+            if ($changePassword) {
+                if (!$user) {
+                    Yii::$app->session->setFlash('error', 'Enter a username to create the login for this employee.');
+                    return $this->render('update', compact('developer', 'user'));
+                }
+                if ($problem = User::passwordProblem($rawPassword, $newUsername ?? $user->username)) {
+                    Yii::$app->session->setFlash('error', $problem);
                     return $this->render('update', compact('developer', 'user'));
                 }
                 if ($rawPassword !== $repeatPwd) {
-                    Yii::$app->session->setFlash('error', 'Passwords do not match.');
+                    Yii::$app->session->setFlash('error', 'The passwords do not match.');
+                    return $this->render('update', compact('developer', 'user'));
+                }
+            }
+            if ($creatingLogin || $usernameChange) {
+                $user->username = $newUsername;
+                if (!$user->validate(['username'])) {
+                    Yii::$app->session->setFlash('error', $user->getFirstError('username'));
                     return $this->render('update', compact('developer', 'user'));
                 }
             }
@@ -260,11 +316,23 @@ class DeveloperController extends Controller
             }
 
             if ($developer->save()) {
-                if ($changePassword && $user) {
-                    $user->setPassword($rawPassword);
+                $loginNote = '';
+                if ($user && ($changePassword || $usernameChange || $creatingLogin)) {
+                    if ($changePassword) {
+                        $user->setPassword($rawPassword);
+                        $user->force_password_change = !empty($req->post('force_change')) ? 1 : 0;
+                    }
                     $user->save(false);
+                    if ($creatingLogin) {
+                        $developer->updateAttributes(['user_id' => $user->user_id]);
+                    }
+                    if ($changePassword) {
+                        CrmToken::deleteAll(['user_id' => $user->user_id]); // sign out of the app on other devices
+                    }
+                    $loginNote = $creatingLogin ? ' Login created — username “' . $user->username . '”.'
+                        : ($usernameChange ? ' New username: “' . $user->username . '”.' : '') . ($changePassword ? ' Password changed.' : '');
                 }
-                Yii::$app->session->setFlash('success', 'Developer updated successfully.');
+                Yii::$app->session->setFlash('success', 'Employee updated.' . $loginNote);
                 // JS location.replace() instead of a 302 → drops /update out of
                 // browser history so View ↔ Edit back-button loop can't happen.
                 // See memory: history_loop_replace_pattern (three-leg fix).
@@ -286,62 +354,132 @@ class DeveloperController extends Controller
 
     public function actionExEmployees(): string
     {
-        $query = Developer::find()->where(['status' => 0])->orderBy(['id' => SORT_DESC]);
-
-        if ($v = Yii::$app->request->get('name'))        { $query->andWhere(['like', 'developer_name', $v]); }
-        if ($v = Yii::$app->request->get('designation')) { $query->andWhere(['like', 'designation', $v]); }
-        if ($v = Yii::$app->request->get('email'))       { $query->andWhere(['like', 'email_id', $v]); }
-        if ($v = Yii::$app->request->get('mobile'))      { $query->andWhere(['like', 'mobile', $v]); }
+        $query = $this->applyListFilters(Developer::find()->where(['status' => 0])->orderBy(['dor' => SORT_DESC, 'id' => SORT_DESC]));
 
         $dataProvider = new ActiveDataProvider([
             'query'      => $query,
             'pagination' => ['pageSize' => 20],
         ]);
 
-        return $this->render('ex-employees', ['dataProvider' => $dataProvider]);
+        return $this->render('ex-employees', ['dataProvider' => $dataProvider, 'tabCounts' => $this->listTabCounts()]);
     }
 
     public function actionResetPassword(int $id): Response
     {
         if (!Yii::$app->request->isPost) { throw new \yii\web\BadRequestHttpException('POST only.'); }
+        $req       = Yii::$app->request;
         $developer = $this->findModel($id);
-        $user      = User::findOne($developer->user_id);
+        $back      = $req->post('return') === 'view' ? ['view', 'id' => $developer->id] : ['index'];
+        $user      = $developer->user_id ? User::findOne($developer->user_id) : null;
         if (!$user) {
-            throw new NotFoundHttpException('User account not found.');
+            Yii::$app->session->setFlash('error', $developer->developer_name . ' has no login yet — add a username and password on Edit.');
+            return $this->redirect($back);
         }
-        $newPassword = trim(Yii::$app->request->post('new_password', ''));
-        if (strlen($newPassword) < 6) {
-            Yii::$app->session->setFlash('error', 'Password must be at least 6 characters.');
-            return $this->redirect(['/employee/index']);
+        $newPassword = is_string($req->post('new_password')) ? $req->post('new_password') : '';
+        $confirm     = is_string($req->post('confirm_password')) ? $req->post('confirm_password') : '';
+        if ($problem = User::passwordProblem($newPassword, $user->username)) {
+            Yii::$app->session->setFlash('error', $problem);
+            return $this->redirect($back);
+        }
+        if ($newPassword !== $confirm) {
+            Yii::$app->session->setFlash('error', 'The passwords do not match.');
+            return $this->redirect($back);
         }
         $user->setPassword($newPassword);
+        $user->force_password_change = $req->post('force_change', '1') === '1' ? 1 : 0;
         $user->save(false);
-        Yii::$app->session->setFlash('success', 'Password reset successfully.');
-        return $this->redirect(['/employee/index']);
+        CrmToken::deleteAll(['user_id' => $user->user_id]); // sign out of the app on other devices
+        Yii::$app->session->setFlash('success', 'Password reset for ' . $developer->developer_name . ' (username “' . $user->username . '”).'
+            . ($user->force_password_change ? ' They will choose their own password at the next login.' : ''));
+        return $this->redirect($back);
     }
 
     public function actionDelete(int $id): Response
     {
         if (!Yii::$app->request->isPost) { throw new \yii\web\BadRequestHttpException('POST only.'); }
 
-        $developer         = $this->findModel($id);
+        $developer = $this->findModel($id);
+        $back      = Yii::$app->request->post('return') === 'view' ? ['view', 'id' => $developer->id] : ['index'];
+
+        // Relieving date is required and must be a real date on/after joining.
+        $dor    = trim((string)Yii::$app->request->post('dor', ''));
+        $parsed = \DateTime::createFromFormat('!Y-m-d', $dor);
+        if (!$parsed || $parsed->format('Y-m-d') !== $dor) {
+            Yii::$app->session->setFlash('error', 'Please choose the relieving date for ' . $developer->developer_name . '.');
+            return $this->redirect($back);
+        }
+        if (!empty($developer->doj) && $developer->doj !== '0000-00-00' && $dor < $developer->doj) {
+            Yii::$app->session->setFlash('error', 'The relieving date cannot be before the joining date (' . date('d M Y', strtotime($developer->doj)) . ').');
+            return $this->redirect($back);
+        }
+
         $developer->status = 0;
+        $developer->dor    = $dor;
         $developer->save(false);
 
-        // Mirror Yii1 side-effects: mangle the linked user account and revoke tokens
+        // Block the login (status=0 — Yii1 checks it too) and sign out the app. The
+        // username is kept so the employee can be reactivated later.
         if ($developer->user_id) {
-            $user = User::findOne($developer->user_id);
-            if ($user) {
-                $timestamp       = date('Y-m-d H:i:s A');
-                $user->username  = $user->username . ' - deleted @' . $timestamp;
-                $user->password  = $timestamp;
-                $user->save(false);
-            }
+            User::updateAll(['status' => User::STATUS_INACTIVE], ['user_id' => $developer->user_id]);
             CrmToken::deleteAll(['user_id' => $developer->user_id]);
         }
 
-        Yii::$app->session->setFlash('success', 'Developer deactivated.');
+        Yii::$app->session->setFlash('success', $developer->developer_name . ' moved to Ex-Employees — their login no longer works.');
         return $this->redirect(['index']);
+    }
+
+    /**
+     * Bring an ex-employee back. Their old login is re-enabled; employees deactivated
+     * by the old flow (username renamed "… - deleted @…") or with no login get a new one.
+     */
+    public function actionReactivate(int $id): Response
+    {
+        if (!Yii::$app->request->isPost) { throw new \yii\web\BadRequestHttpException('POST only.'); }
+
+        $developer = $this->findModel($id, false);
+        if ((int)$developer->status === 1) {
+            Yii::$app->session->setFlash('info', $developer->developer_name . ' is already an active employee.');
+            return $this->redirect(['view', 'id' => $developer->id]);
+        }
+
+        $post = Yii::$app->request->post();
+        $user = $developer->user_id ? User::findOne($developer->user_id) : null;
+
+        if ($user === null || self::isRetiredUsername($user->username)) {
+            $username = trim((string)($post['username'] ?? ''));
+            $password = is_string($post['password'] ?? null) ? $post['password'] : '';
+            if ($problem = User::passwordProblem($password, $username)) {
+                Yii::$app->session->setFlash('error', $problem);
+                return $this->redirect(['ex-employees']);
+            }
+            $user ??= new User(['usertype' => User::TYPE_DEVELOPER]);
+            $user->username              = $username;
+            $user->status                = User::STATUS_ACTIVE;
+            $user->force_password_change = 1;
+            $user->setPassword($password);
+            if (!$user->validate()) {
+                Yii::$app->session->setFlash('error', implode(' ', $user->getFirstErrors()));
+                return $this->redirect(['ex-employees']);
+            }
+            $user->save(false);
+            $developer->user_id = $user->user_id;
+        } else {
+            $user->status = User::STATUS_ACTIVE;
+            $user->save(false, ['status']);
+        }
+
+        $developer->status = 1;
+        $developer->dor    = null;
+        $developer->save(false);
+
+        Yii::$app->session->setFlash('success', $developer->developer_name . ' is active again and can sign in as “' . $user->username . '”.');
+        return $this->redirect(['view', 'id' => $developer->id]);
+    }
+
+    /** Usernames the old deactivate flow renamed ("name - deleted @date") cannot be reused. */
+    public static function isRetiredUsername(?string $username): bool
+    {
+        return $username !== null && str_contains($username, ' - deleted @');
     }
 
     /**

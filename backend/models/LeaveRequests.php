@@ -114,7 +114,9 @@ class LeaveRequests extends ActiveRecord
             $query->andWhere(['!=', 'id', $this->id]);
         }
         if ($query->exists()) {
-            $this->addError($attribute, 'A leave request already exists for the selected dates.');
+            $this->addError($attribute, (int)$this->leave_type === self::TYPE_PERMISSION
+                ? 'This employee already has a leave or permission request on this date.'
+                : 'A leave or permission request already exists for the selected dates.');
         }
     }
 

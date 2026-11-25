@@ -14,6 +14,22 @@ $this->title = 'My Attendance';
 $models     = $dataProvider->getModels();
 $pagination = $dataProvider->getPagination();
 $total      = $dataProvider->getTotalCount();
+
+// Breaks / net worked time per day — the same numbers the header clock and payroll use.
+$dayTime = static function ($att): array {
+    if (!$att->in_time) {
+        return ['breaks' => '—', 'worked' => '—', 'live' => false];
+    }
+    $date = date('Y-m-d', strtotime($att->in_time));
+    $live = $date === date('Y-m-d') && empty($att->out_time);
+    $wt   = \common\components\WorkTime::forDay((int)$att->developer_id, $date, $live ? time() : null);
+    $n    = count($wt['breaks']);
+    return [
+        'breaks' => $n ? \common\components\WorkTime::format($wt['breakSecs']) . ' <span class="text-muted">(' . $n . ')</span>' : '<span class="text-muted">—</span>',
+        'worked' => \common\components\WorkTime::format($wt['workedSecs']),
+        'live'   => $live,
+    ];
+};
 ?>
 
 <?php \yii\widgets\Pjax::begin(['id' => 'my-attendance-pjax', 'timeout' => 5000]); ?>
@@ -118,11 +134,13 @@ JS, \yii\web\View::POS_READY);
                         <th>Date</th>
                         <th>In Time</th>
                         <th>Out Time</th>
+                        <th>Breaks</th>
+                        <th>Worked</th>
                     </tr>
                 </thead>
                 <tbody>
                 <?php if (empty($models)): ?>
-                    <tr><td colspan="4" class="text-center text-muted py-5">No attendance records found.</td></tr>
+                    <tr><td colspan="6" class="text-center text-muted py-5">No attendance records found.</td></tr>
                 <?php else: ?>
                     <?php foreach ($models as $i => $att): ?>
                     <tr>
@@ -130,6 +148,9 @@ JS, \yii\web\View::POS_READY);
                         <td class="text-muted small"><?= $att->in_time ? date('d-m-Y', strtotime($att->in_time)) : '-' ?></td>
                         <td class="small"><?= $att->in_time ? date('h:i A', strtotime($att->in_time)) : '-' ?></td>
                         <td class="small"><?= $att->out_time ? date('h:i A', strtotime($att->out_time)) : '-' ?></td>
+                        <?php $t = $dayTime($att); ?>
+                        <td class="small"><?= $t['breaks'] ?></td>
+                        <td class="small fw-semibold"><?= $t['worked'] ?><?= $t['live'] ? ' <span class="badge bg-success-subtle text-success border">live</span>' : '' ?></td>
                     </tr>
                     <?php endforeach; ?>
                 <?php endif; ?>

@@ -65,6 +65,18 @@ class BankDetail extends ActiveRecord
         return (int)Invoice::find()->where(['bank_id' => $this->id, 'status' => 1])->count();
     }
 
+    /**
+     * True for the seeded "UPDATE…" account or any row whose number / IFSC isn't real —
+     * documents leave the bank block out rather than print it, and the dashboard asks
+     * the admin to fill it in.
+     */
+    public function isPlaceholder(): bool
+    {
+        return stripos($this->acc_no . $this->ifsc . $this->bank_name, 'update') !== false
+            || !preg_match('/^[0-9]{6,20}$/', (string)$this->acc_no)
+            || !preg_match('/^[A-Z]{4}0[A-Z0-9]{6}$/', strtoupper((string)$this->ifsc));
+    }
+
     public static function defaultId(): ?int
     {
         $id = self::find()->select('id')->where(['status' => 1, 'is_default' => 1])->scalar();

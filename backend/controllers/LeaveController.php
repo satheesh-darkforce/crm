@@ -27,6 +27,15 @@ use yii\web\Response;
  */
 class LeaveController extends Controller
 {
+    /** Leave Requests status tabs → request_status values (null = all). */
+    public const LIST_TABS = [
+        'pending'   => ['label' => 'Needs action', 'statuses' => [LeaveRequests::REQ_STATUS_REQUESTED, LeaveRequests::REQ_STATUS_L1]],
+        'approved'  => ['label' => 'Approved',     'statuses' => [LeaveRequests::REQ_STATUS_APPROVED]],
+        'rejected'  => ['label' => 'Rejected',     'statuses' => [LeaveRequests::REQ_STATUS_REJECTED]],
+        'cancelled' => ['label' => 'Cancelled',    'statuses' => [LeaveRequests::REQ_STATUS_CANCELED]],
+        'all'       => ['label' => 'All',          'statuses' => null],
+    ];
+
     /** Full pages get the HR module stylesheet and script. */
     public function render($view, $params = []): string
     {
@@ -50,15 +59,32 @@ class LeaveController extends Controller
         if ($devId = Yii::$app->request->get('developer_id')) {
             $query->andWhere(['lr.developer_id' => (int)$devId]);
         }
-        $reqStatus = Yii::$app->request->get('request_status');
-        if ($reqStatus !== null && $reqStatus !== '') {
-            $query->andWhere(['lr.request_status' => (int)$reqStatus]);
-        }
         if ($fromDate = Yii::$app->request->get('from_date')) {
             $query->andWhere(['>=', 'lr.from_date', $fromDate]);
         }
         if ($toDate = Yii::$app->request->get('to_date')) {
             $query->andWhere(['<=', 'lr.from_date', $toDate]);
+        }
+
+        // Status tabs: counts follow the other filters; the list follows the chosen tab.
+        $counts = (clone $query)->select(['lr.request_status', 'n' => 'COUNT(*)'])
+            ->groupBy('lr.request_status')->orderBy([])->asArray()->all();
+        $counts = array_column($counts, 'n', 'request_status');
+
+        $tabs = self::LIST_TABS;
+        $tab  = (string)Yii::$app->request->get('tab', '');
+        // Old links filtered by a single request_status — map them onto a tab.
+        $reqStatus = Yii::$app->request->get('request_status');
+        if ($tab === '' && $reqStatus !== null && $reqStatus !== '') {
+            foreach ($tabs as $key => $t) {
+                if (in_array((int)$reqStatus, (array)$t['statuses'], true)) { $tab = $key; break; }
+            }
+        }
+        if (!isset($tabs[$tab])) {
+            $tab = 'pending';
+        }
+        if ($tabs[$tab]['statuses'] !== null) {
+            $query->andWhere(['lr.request_status' => $tabs[$tab]['statuses']]);
         }
 
         $dataProvider = new ActiveDataProvider([
@@ -68,7 +94,7 @@ class LeaveController extends Controller
 
         $developers = Developer::find()->where(['status' => 1])->orderBy('developer_name')->all();
 
-        return $this->render('index', compact('dataProvider', 'developers'));
+        return $this->render('index', compact('dataProvider', 'developers', 'counts', 'tab', 'tabs'));
     }
 
     // ── Developer: own requests ─────────────────────────────────────────────
@@ -162,6 +188,12 @@ class LeaveController extends Controller
             }
 
             $valid = $model->validate();
+            if ($valid && !$this->dateInAllowedWindow((string)$model->from_date, $isAdmin)) {
+                $model->addError('from_date', $isAdmin
+                    ? 'Leave can be added for dates up to 100 days back and 30 days ahead.'
+                    : 'Leave can be requested from tomorrow up to 30 days ahead. For today, ask your manager.');
+                $valid = false;
+            }
             if ($isHalf && !in_array($session, [LeaveRequests::SESSION_MORNING, LeaveRequests::SESSION_EVENING], true)) {
                 $model->addError('permission_session', 'Please choose Morning or Evening for the half-day leave.');
                 $valid = false;
@@ -235,6 +267,12 @@ class LeaveController extends Controller
             }
 
             $valid = $model->validate();
+            if ($valid && !$this->dateInAllowedWindow((string)$model->from_date, $isAdmin)) {
+                $model->addError('from_date', $isAdmin
+                    ? 'Leave can be added for dates up to 100 days back and 30 days ahead.'
+                    : 'Leave can be requested from tomorrow up to 30 days ahead. For today, ask your manager.');
+                $valid = false;
+            }
             if ($isHalf && !in_array($session, [LeaveRequests::SESSION_MORNING, LeaveRequests::SESSION_EVENING], true)) {
                 $model->addError('permission_session', 'Please choose Morning or Evening for the half-day leave.');
                 $valid = false;
@@ -292,6 +330,22 @@ class LeaveController extends Controller
 
         $applyHalf = false;
         $revertHalf = false;
+
+        // Which statuses each action may start from (e.g. only an approved leave can be cancelled).
+        $allowedFrom = [
+            'approve'         => [LeaveRequests::REQ_STATUS_REQUESTED, LeaveRequests::REQ_STATUS_L1],
+            'reject'          => [LeaveRequests::REQ_STATUS_REQUESTED, LeaveRequests::REQ_STATUS_L1, LeaveRequests::REQ_STATUS_APPROVED],
+            'transfer'        => [LeaveRequests::REQ_STATUS_REQUESTED],
+            'cancel-approved' => [LeaveRequests::REQ_STATUS_APPROVED],
+        ];
+        if (isset($allowedFrom[$action]) && !in_array((int)$leave->request_status, $allowedFrom[$action], true)) {
+            $message = 'This leave is already ' . strtolower($leave->getRequestStatusName()) . ' — that action is not available.';
+            if ($isAjax) {
+                return $this->asJson(['success' => false, 'message' => $message]);
+            }
+            Yii::$app->session->setFlash('error', $message);
+            return $this->redirect(['index']);
+        }
 
         switch ($action) {
             case 'approve':
@@ -403,7 +457,16 @@ class LeaveController extends Controller
         $row->is_permission = 0;
         $row->morning_leave = 0;
         $row->evening_leave = 0;
-        $row->leave_type    = $row->is_present ? 1 : $row->leave_type; // back to Present if worked
+        // applyHalfDayLeave() marks the day present; only a real check-in keeps it that way.
+        if (!empty($row->in_time)) {
+            $row->is_present = 1;
+            $row->leave_type = 1;               // Present
+        } elseif ($row->attendance_date >= date('Y-m-d')) {
+            $row->status = 0;                   // row only existed for the leave — drop it
+        } else {
+            $row->is_present = 0;
+            $row->leave_type = 3;               // Absent
+        }
         $row->save(false);
     }
 
@@ -445,6 +508,14 @@ class LeaveController extends Controller
     }
 
     // ── Helpers ──────────────────────────────────────────────────────────────
+
+    /** Same window as the form's date picker: employees from tomorrow, admins up to 100 days back; both 30 days ahead. */
+    private function dateInAllowedWindow(string $fromDate, bool $isAdmin): bool
+    {
+        $min = date('Y-m-d', strtotime($isAdmin ? '-100 days' : '+1 day'));
+        $max = date('Y-m-d', strtotime('+30 days'));
+        return $fromDate >= $min && $fromDate <= $max;
+    }
 
     private function findModel(int $id): LeaveRequests
     {

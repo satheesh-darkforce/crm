@@ -187,7 +187,8 @@ class PayslipGenerator
         $absentLop   = self::absentLop($dev->id, $from, $to);
         $lateLop     = self::lateLop($dev->id, $from, $to);
         $sandwichLop = self::sandwichLop($dev->id, $from, $to);
-        $totalLop    = $absentLop + $lateLop + $sandwichLop;
+        $hoursLop    = LopCalculator::hoursLop($dev->id, $from, $to);   // short working hours
+        $totalLop    = $absentLop + $lateLop + $hoursLop + $sandwichLop;
 
         // Base pay — mirrors the Create Payslip screen: net_salary, else gross_salary.
         $base = (float)$dev->net_salary > 0 ? (float)$dev->net_salary : (float)($dev->gross_salary ?? 0);

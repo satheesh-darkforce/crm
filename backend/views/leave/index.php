@@ -2,6 +2,9 @@
 /** @var \yii\web\View $this */
 /** @var \yii\data\ActiveDataProvider $dataProvider */
 /** @var \backend\models\Developer[] $developers */
+/** @var array $counts  request_status => count (other filters applied) */
+/** @var string $tab */
+/** @var array $tabs */
 
 use common\components\UserAccess;
 use yii\bootstrap5\Html;
@@ -25,12 +28,26 @@ $models     = $dataProvider->getModels();
 $pagination = $dataProvider->getPagination();
 $total      = $dataProvider->getTotalCount();
 
-$pendingCount = 0;
-foreach ($models as $m) { if ((int)$m->request_status < 2) $pendingCount++; }
+$tabCount = static function (?array $statuses) use ($counts): int {
+    return (int)array_sum($statuses === null ? $counts : array_intersect_key($counts, array_flip($statuses)));
+};
+$pendingCount = $tabCount($tabs['pending']['statuses']);
+$keepFilters  = array_filter([
+    'developer_id' => $q['developer_id'] ?? null,
+    'from_date'    => $q['from_date'] ?? null,
+    'to_date'      => $q['to_date'] ?? null,
+], static fn($v) => $v !== null && $v !== '');
 
 $canDecide = UserAccess::checkAccess('leave/decide');
 ?>
 <style>
+.leave-tabs{display:flex;gap:.35rem;flex-wrap:wrap;margin-bottom:.85rem}
+.leave-tabs a{display:inline-flex;align-items:center;gap:.45rem;padding:.4rem .8rem;border-radius:999px;border:1px solid var(--app-border);background:#fff;color:var(--app-text);font-size:.83rem;font-weight:500;text-decoration:none}
+.leave-tabs a:hover{border-color:var(--app-accent);color:var(--app-accent)}
+.leave-tabs a.active{background:var(--app-accent);border-color:var(--app-accent);color:#fff}
+.leave-tabs .n{min-width:1.4rem;padding:0 .4rem;border-radius:999px;background:var(--app-border-soft);color:var(--app-text-muted);font-size:.72rem;font-weight:600;text-align:center}
+.leave-tabs a.active .n{background:rgba(255,255,255,.25);color:#fff}
+.leave-tabs a.tab-pending:not(.active) .n.has{background:#fef3c7;color:#b45309}
 .list-table tr.row-pending{background:#fffde7}
 .list-table tr.row-approved td{opacity:.85}
 .list-table tr.row-approved td:last-child{opacity:1}
@@ -40,15 +57,28 @@ $canDecide = UserAccess::checkAccess('leave/decide');
     <div class="ui-head">
         <div>
             <h1>Leave Requests</h1>
-            <div class="ui-sub"><?= $total ?> request<?= $total != 1 ? 's' : '' ?>
-                &nbsp;<span id="pending-count" class="badge bg-warning text-dark<?= $pendingCount > 0 ? '' : ' d-none' ?>"><?= $pendingCount ?> pending</span></div>
+            <div class="ui-sub"><?= $pendingCount ? $pendingCount . ' waiting for a decision' : 'Nothing waiting for a decision' ?></div>
+        </div>
+        <div class="ui-actions">
+            <?php if (UserAccess::checkAccess('leave/create')): ?>
+            <?= Html::a('<i class="fas fa-plus me-1"></i>Add Leave Request', ['create'], ['class' => 'btn btn-primary btn-sm', 'encode' => false]) ?>
+            <?php endif; ?>
         </div>
     </div>
+
+    <nav class="leave-tabs" aria-label="Leave status">
+        <?php foreach ($tabs as $key => $t): $n = $tabCount($t['statuses']); ?>
+        <?= Html::a(Html::encode($t['label']) . ' <span class="n' . ($n ? ' has' : '') . '">' . $n . '</span>',
+            ['index', 'tab' => $key] + $keepFilters,
+            ['class' => 'tab-' . $key . ($tab === $key ? ' active' : ''), 'encode' => false, 'aria-current' => $tab === $key ? 'page' : null]) ?>
+        <?php endforeach; ?>
+    </nav>
 
     <!-- Filters -->
     <div class="card border-0 shadow-sm mb-3">
         <div class="card-body py-2 px-3">
             <form method="get" class="row g-2 align-items-center">
+                <input type="hidden" name="tab" value="<?= Html::encode($tab) ?>">
                 <div class="col-md-3">
                     <?= Select2::widget([
                         'name'          => 'developer_id',
@@ -57,10 +87,6 @@ $canDecide = UserAccess::checkAccess('leave/decide');
                         'options'       => ['placeholder' => 'All Employees'],
                         'pluginOptions' => ['allowClear' => true, 'width' => '100%'],
                     ]) ?>
-                </div>
-                <div class="col-md-2">
-                    <?= \kartik\select2\Select2::widget(['name' => 'request_status', 'value' => (string) Yii::$app->request->get('request_status'), 'data' => $statusLabel,
-                        'size' => \kartik\select2\Select2::SMALL, 'options' => ['placeholder' => 'All Statuses'], 'pluginOptions' => ['allowClear' => true, 'width' => '100%', 'minimumResultsForSearch' => -1]]) ?>
                 </div>
                 <div class="col-md-2">
                     <?= DatePicker::widget([
@@ -82,8 +108,8 @@ $canDecide = UserAccess::checkAccess('leave/decide');
                 </div>
                 <div class="col-auto">
                     <button class="btn btn-secondary btn-sm">Filter</button>
-                    <?php if (!empty($q['developer_id']) || (($q['request_status'] ?? '') !== '') || !empty($q['from_date']) || !empty($q['to_date'])): ?>
-                        <?= Html::a('Clear', ['index'], ['class' => 'btn btn-outline-secondary btn-sm']) ?>
+                    <?php if ($keepFilters): ?>
+                        <?= Html::a('Clear', ['index', 'tab' => $tab], ['class' => 'btn btn-outline-secondary btn-sm']) ?>
                     <?php endif; ?>
                 </div>
                 <div class="col-auto ms-auto">
@@ -114,7 +140,13 @@ $canDecide = UserAccess::checkAccess('leave/decide');
                 </thead>
                 <tbody>
                 <?php if (empty($models)): ?>
-                    <tr><td colspan="11" class="text-center text-muted py-5">No leave requests found.</td></tr>
+                    <tr><td colspan="11" class="text-center text-muted py-5">
+                        <?php if ($tab === 'pending'): ?>
+                            <i class="fas fa-circle-check d-block mb-2 text-success" style="font-size:1.6rem"></i>All caught up — no leave requests are waiting for a decision.
+                        <?php else: ?>
+                            No leave requests found.
+                        <?php endif; ?>
+                    </td></tr>
                 <?php else: ?>
                     <?php foreach ($models as $i => $leave):
                         $rs  = (int)$leave->request_status;
@@ -288,6 +320,7 @@ window.leaveDecide = function (btn, id, action, confirmText) {
 /* Repaint one row for its new status: badge, row tint and which menu items apply. */
 function leaveApplyStatus(row, status) {
     var s = String(status);
+    var wasPending = row.classList.contains('row-pending');
 
     var badge = row.querySelector('[data-status-badge]');
     if (badge) {
@@ -305,15 +338,18 @@ function leaveApplyStatus(row, status) {
         li.classList.toggle('d-none', !applies);
     });
 
-    leaveRefreshPendingCount();
+    var isPending = (s === '0' || s === '1');
+    if (wasPending !== isPending) leaveBumpPendingCount(isPending ? 1 : -1);
 }
 
-/* Pending = every visible row still at Requested / Pending (L1). */
-function leaveRefreshPendingCount() {
-    var el = document.getElementById('pending-count');
-    if (!el) return;
-    var n = document.querySelectorAll('tr[data-leave-row].row-pending').length;
-    el.textContent = n + ' pending';
-    el.classList.toggle('d-none', n === 0);
+/* Keep the "Needs action" tab count and the page subtitle in step after an inline decision. */
+function leaveBumpPendingCount(delta) {
+    var n = document.querySelector('.leave-tabs .tab-pending .n');
+    if (!n) return;
+    var v = Math.max(0, (parseInt(n.textContent, 10) || 0) + delta);
+    n.textContent = v;
+    n.classList.toggle('has', v > 0);
+    var sub = document.querySelector('.leave-index .ui-sub');
+    if (sub) sub.textContent = v ? v + ' waiting for a decision' : 'Nothing waiting for a decision';
 }
 JS, \yii\web\View::POS_END);

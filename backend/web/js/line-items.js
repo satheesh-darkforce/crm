@@ -31,7 +31,7 @@
         $sel.select2({
             theme: 'krajee-bs5',
             width: '100%',
-            allowClear: true,
+            allowClear: false,   // change by picking another product; the bin icon removes the row
             placeholder: 'Search products by name or code…',
             minimumInputLength: 0,
             ajax: {
@@ -159,9 +159,12 @@
         $ed.on('click', '.js-li-remove', function () {
             var $rows = $ed.find('[data-line]');
             var $row = $(this).closest('[data-line]');
-            if ($rows.length === 1) {   // keep one (empty) row
+            if ($rows.length === 1) {   // keep one (empty) row — reset every field, not just the inputs
                 $row.find('input').val('');
                 $row.find('.js-li-product').val(null).trigger('change');
+                $row.find('.js-li-unit').val('').trigger('change.select2');
+                $row.find('.js-li-gst').val('18').trigger('change.select2');
+                stepFor($row, $ed);
             } else {
                 $row.remove();
             }

@@ -88,7 +88,6 @@ $menus = [
             ['menu_name' => 'Ex-Employees',            'menu_path' => 'developer/exemployees'          ],
             ['menu_name' => 'Export Employees',        'menu_path' => 'developer/getexportemployees'   ],
             ['menu_name' => 'Export Ex-Employees',     'menu_path' => 'developer/getexportexemployees' ],
-            ['menu_name' => 'Update RFID',             'menu_path' => 'developer/updaterfid'           ],
         ],
     ],
     [
@@ -99,7 +98,6 @@ $menus = [
             ['menu_name' => 'Update Remarks',      'menu_path' => 'attendance/updateremarks'    ],
             ['menu_name' => 'Leave Settings',      'menu_path' => 'attendance/leavesettings'    ],
             ['menu_name' => 'Holidays Settings',   'menu_path' => 'holidayssetup/admin'         ],
-            ['menu_name' => 'Manage RFID cards',   'menu_path' => 'rfidcards/admin'             ],
         ],
     ],
     [
@@ -230,6 +228,17 @@ $menus = [
             ['menu_name' => 'Create',           'menu_path' => 'client-quotation/create'         ],
             ['menu_name' => 'Add Revision',     'menu_path' => 'client-quotation/add-child'      ],
             ['menu_name' => 'Cancel',           'menu_path' => 'client-quotation/cancel'         ],
+            ['menu_name' => 'Edit',              'menu_path' => 'client-quotation/update'     ],
+            ['menu_name' => 'Convert to invoice', 'menu_path' => 'client-quotation/create-invoice'],
+        ],
+    ],
+    [
+        'main_menu' => 'Products',
+        'menus' => [
+            ['menu_name' => 'Catalogue (view)', 'menu_path' => 'product/index'      ],
+            ['menu_name' => 'Create',           'menu_path' => 'product/create'     ],
+            ['menu_name' => 'Update',           'menu_path' => 'product/update'     ],
+            ['menu_name' => 'Categories',       'menu_path' => 'product/categories' ],
         ],
     ],
     [
@@ -384,8 +393,14 @@ $menus = [
         ],
     ],
 ];
-?>
 
+// Groups for modules hidden in this installation (params sidebar.groups) — rendered
+// but collapsed, so saving keeps whatever they already grant.
+$hiddenGroups = ['Domains', 'Domain Followups', 'Projects', 'Additional Works', 'Payslips', 'Inward Invoices',
+    'DC (Delivery Challan)', 'Inward DC', 'Purchase Order', 'Proposals', 'Payroll Settings', 'Vendors',
+    'Work Reports', 'Assets', 'IOT'];
+$presets = \backend\models\Developer::ACCESS_PRESETS;
+?>
 <div class="ui-page developer-access-permissions">
     <?php if (Yii::$app->session->hasFlash('success')): ?>
         <?php
@@ -403,6 +418,20 @@ $menus = [
         </div>
     </div>
 
+    <div class="card border-0 shadow-sm mb-3">
+        <div class="card-body py-3">
+            <div class="fw-semibold mb-1"><i class="fas fa-wand-magic-sparkles text-primary me-1"></i>Quick start — pick a role</div>
+            <div class="small text-muted mb-2">Ticks the usual permissions for that job; adjust any box below, then Save. Everyone already has their own attendance, leave, permissions and holidays.</div>
+            <div class="d-flex flex-wrap gap-2">
+                <?php foreach ($presets as $key => $preset): ?>
+                <button type="button" class="btn btn-sm btn-outline-primary js-apply-preset" data-preset="<?= $key ?>" title="<?= Html::encode($preset['hint']) ?>">
+                    <?= Html::encode($preset['label']) ?>
+                </button>
+                <?php endforeach; ?>
+                <button type="button" class="btn btn-sm btn-outline-secondary js-apply-preset" data-preset="">Clear all</button>
+            </div>
+        </div>
+    </div>
     <div class="card border-0 shadow-sm">
         <form method="post" action="<?= Url::to(['/developer/access-permissions', 'id' => $developer->id]) ?>">
             <?= Html::hiddenInput(Yii::$app->request->csrfParam, Yii::$app->request->getCsrfToken()) ?>
@@ -418,8 +447,8 @@ $menus = [
                         </tr>
                     </thead>
                     <tbody>
-                    <?php foreach ($menus as $idx => $group): ?>
-                        <tr>
+                    <?php foreach ($menus as $idx => $group): $isHidden = in_array($group['main_menu'], $hiddenGroups, true); ?>
+                        <tr class="<?= $isHidden ? 'perm-hidden-module d-none' : '' ?>">
                             <td><input type="checkbox" class="checkAllRow"></td>
                             <td class="text-muted"><?= $idx + 1 ?></td>
                             <td class="fw-semibold small"><?= Html::encode($group['main_menu']) ?></td>
@@ -447,14 +476,30 @@ $menus = [
                 </table>
             </div>
 
-            <div class="card-footer bg-transparent py-3">
+            <div class="card-footer bg-transparent py-3 d-flex align-items-center gap-3">
                 <button type="submit" class="btn btn-primary btn-sm">Save Permissions</button>
+                <button type="button" class="btn btn-link btn-sm text-muted js-toggle-hidden">Show hidden modules</button>
             </div>
         </form>
     </div>
 </div>
 
+<?php $presetJson = \yii\helpers\Json::htmlEncode(array_map(static fn($p) => $p['perms'], $presets)); ?>
 <?php $this->registerJs(<<<JS
+var PRESETS = {$presetJson};
+document.querySelectorAll('.js-apply-preset').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+        var perms = PRESETS[btn.dataset.preset] || [];
+        // Visible rows only — permissions for hidden modules are left as they are.
+        document.querySelectorAll('tr:not(.perm-hidden-module) .row-check').forEach(function (cb) { cb.checked = perms.indexOf(cb.value) !== -1; });
+        if (window.Swal) { Swal.fire({toast: true, position: 'top-end', icon: 'info', title: btn.textContent.trim() + ' permissions ticked — review and Save', showConfirmButton: false, timer: 2600}); }
+    });
+});
+document.querySelector('.js-toggle-hidden').addEventListener('click', function () {
+    var rows = document.querySelectorAll('.perm-hidden-module'), show = rows.length && rows[0].classList.contains('d-none');
+    rows.forEach(function (r) { r.classList.toggle('d-none', !show); });
+    this.textContent = show ? 'Hide unused modules' : 'Show hidden modules';
+});
 document.querySelector('.checkAll').addEventListener('change', function () {
     var checked = this.checked;
     document.querySelectorAll('.row-check, .checkAllRow').forEach(function (cb) { cb.checked = checked; });

@@ -49,6 +49,10 @@ use yii\db\ActiveRecord;
  * @property string $remarks_attachment
  * @property string $created_date
  * @property int    $status
+ * @property int|null $worked_minutes  net worked time (check-out − check-in − breaks)
+ * @property int    $break_minutes
+ * @property int    $break_count
+ * @property string $hours_lop       short-hours LOP for the day: 0 / 0.5 / 1
  */
 class DailyAttendance extends ActiveRecord
 {
@@ -63,7 +67,9 @@ class DailyAttendance extends ActiveRecord
             [['developer_id', 'attendance_date'], 'required'],
             [['developer_id', 'is_present', 'is_permission', 'morning_late', 'evening_late', 'morning_leave',
               'evening_leave', 'leave_type', 'is_holiday', 'cl_debited', 'cl_credited', 'lop_exempt',
-              'morning_lop_exempt', 'evening_lop_exempt', 'morning_office_work', 'evening_office_work', 'status'], 'integer'],
+              'morning_lop_exempt', 'evening_lop_exempt', 'morning_office_work', 'evening_office_work', 'status',
+              'worked_minutes', 'break_minutes', 'break_count'], 'integer'],
+            [['hours_lop'], 'number', 'min' => 0, 'max' => 1],
             [['leave_lop', 'morning_late_lop', 'evening_late_lop', 'morning_leave_lop', 'evening_leave_lop', 'total_lop'], 'string', 'max' => 10],
             [['remarks'], 'string'],
             [['remarks_attachment'], 'string', 'max' => 500],

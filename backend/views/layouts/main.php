@@ -553,34 +553,35 @@ $navAria   = fn(string $id): string => $id === $activeNav ? 'true' : 'false';
     </a>
     <div class="collapse nav-sublist <?= $navOpen('nav-attendance') ?>" id="nav-attendance">
         <?php if ($isAdmin || $isSubAdmin): ?>
-            <!-- Admin / Sub-admin: Yii1 admin_header layout with access checks for sub-admin -->
-            <?php if ($isAdmin || $nav('attendance/index')): ?>
+            <!-- Admin / Sub-admin. $nav() already lets admins through and honours
+                 params['sidebar.hiddenRoutes'] (RFID is hidden there). -->
+            <?php if ($nav('attendance/index')): ?>
             <a class="nav-link" href="<?= \yii\helpers\Url::to(['/attendance/index']) ?>">Attendance</a>
+            <?php endif; ?>
+            <?php if ($nav('attendance/monthly-attendance')): ?>
+            <a class="nav-link" href="<?= \yii\helpers\Url::to(['/attendance/monthly-attendance']) ?>">Monthly Attendance</a>
             <?php endif; ?>
             <?php if ($nav('attendance/live')): ?>
             <a class="nav-link" href="<?= \yii\helpers\Url::to(['/attendance/live']) ?>">Live Attendance</a>
             <?php endif; ?>
-            <?php if ($isAdmin || $nav('leave/create')): ?>
-            <a class="nav-link" href="<?= \yii\helpers\Url::to(['/leave/create']) ?>">Add Leave Request</a>
-            <?php endif; ?>
-            <?php if ($isAdmin || $nav('leave/index')): ?>
+            <?php if ($nav('leave/index')): ?>
             <a class="nav-link" href="<?= \yii\helpers\Url::to(['/leave/index']) ?>">
                 Leave Requests <?= $pendingLeaves > 0 ? '<span class="badge bg-danger">' . $pendingLeaves . '</span>' : '' ?>
             </a>
             <?php endif; ?>
-            <?php if ($isAdmin || $nav('permission/index')): ?>
+            <?php if ($nav('leave/create')): ?>
+            <a class="nav-link" href="<?= \yii\helpers\Url::to(['/leave/create']) ?>">Add Leave Request</a>
+            <?php endif; ?>
+            <?php if ($nav('permission/index')): ?>
             <a class="nav-link" href="<?= \yii\helpers\Url::to(['/permission/index']) ?>">Permission Requests</a>
             <?php endif; ?>
-            <?php if ($isAdmin || $nav('attendance/monthly-attendance')): ?>
-            <a class="nav-link" href="<?= \yii\helpers\Url::to(['/attendance/monthly-attendance']) ?>">Monthly Attendance</a>
-            <?php endif; ?>
-            <?php if ($isAdmin || $nav('attendance/leave-settings')): ?>
+            <?php if ($nav('attendance/leave-settings')): ?>
             <a class="nav-link" href="<?= \yii\helpers\Url::to(['/attendance/leave-settings']) ?>">Leave Settings</a>
             <?php endif; ?>
-            <?php if ($isAdmin || $nav('holiday/index')): ?>
-            <a class="nav-link" href="<?= \yii\helpers\Url::to(['/holiday/index']) ?>">Holiday's Settings</a>
+            <?php if ($nav('holiday/index')): ?>
+            <a class="nav-link" href="<?= \yii\helpers\Url::to(['/holiday/index']) ?>">Holidays</a>
             <?php endif; ?>
-            <?php if ($isAdmin || $nav('rfid-card/index')): ?>
+            <?php if ($nav('rfid-card/index')): ?>
             <a class="nav-link" href="<?= \yii\helpers\Url::to(['/rfid-card/index']) ?>">Manage RFID Cards</a>
             <?php endif; ?>
         <?php else: ?>
@@ -617,7 +618,7 @@ $navAria   = fn(string $id): string => $id === $activeNav ? 'true' : 'false';
             <a class="nav-link" href="<?= \yii\helpers\Url::to(['/attendance/leave-settings']) ?>">Leave Settings</a>
             <?php endif; ?>
             <?php if ($nav('holiday/index')): ?>
-            <a class="nav-link" href="<?= \yii\helpers\Url::to(['/holiday/index']) ?>">Holiday's Settings</a>
+            <a class="nav-link" href="<?= \yii\helpers\Url::to(['/holiday/index']) ?>">Holidays</a>
             <?php endif; ?>
             <?php if ($nav('rfid-card/index')): ?>
             <a class="nav-link" href="<?= \yii\helpers\Url::to(['/rfid-card/index']) ?>">Manage RFID Cards</a>
@@ -759,6 +760,15 @@ $navAria   = fn(string $id): string => $id === $activeNav ? 'true' : 'false';
     <?php endif; ?>
     <?php $navBlocks['po'] = ob_get_clean(); ?>
 
+    <?php ob_start(); ?>
+    <!-- Settings: company profile, logo, email (SMTP) -->
+    <?php if ($nav('settings/company')): ?>
+    <a class="nav-link" href="<?= \yii\helpers\Url::to(['/settings/company']) ?>">
+        <span class="sidebar-icon"><i class="fas fa-gear"></i></span> Company Settings
+    </a>
+    <?php endif; ?>
+    <?php $navBlocks['settings'] = ob_get_clean(); ?>
+
     <?php
     // Printed by section (params['sidebar.sections']: label => group keys, '' = no label);
     // falls back to the flat params['sidebar.groups'] order. Empty groups are skipped.
@@ -859,17 +869,23 @@ $navAria   = fn(string $id): string => $id === $activeNav ? 'true' : 'false';
 <div id="topbar">
     <button type="button" id="sidebar-toggle" aria-label="Open menu"><i class="fas fa-bars"></i></button>
 
-    <?php if (!Yii::$app->user->isGuest && $ca('lead/index')): ?>
-    <!-- Quick search: a phone number searches by contact, anything else by client name -->
-    <form class="gd-search" method="get" action="<?= \yii\helpers\Url::to(['/lead/index']) ?>" role="search" id="gd-search-form">
+    <?php if (!Yii::$app->user->isGuest): ?>
+    <!-- Search everything as you type (web/js/global-search.js); Enter without a pick = lead search -->
+    <form class="gd-search" method="get" action="<?= \yii\helpers\Url::to([$ca('lead/index') ? '/lead/index' : '/site/index']) ?>" role="search" id="gd-search-form"
+          data-search-url="<?= \yii\helpers\Url::to(['/site/search']) ?>">
         <i class="fas fa-search"></i>
-        <input type="search" name="client_name" id="gd-search-input" placeholder="Search leads by name or phone…" aria-label="Search leads" autocomplete="off"
+        <input type="search" name="client_name" id="gd-search-input" placeholder="Search leads, clients, quotes, invoices…  (Ctrl+K)" aria-label="Search" autocomplete="off"
                value="<?= Html::encode((string) (Yii::$app->request->get('client_name') ?: Yii::$app->request->get('contact_no'))) ?>">
     </form>
     <?php endif; ?>
 
     <div class="ms-auto">
         <?php if (!Yii::$app->user->isGuest): ?>
+        <?php // Check in / break / check out — only for logins with an employee profile.
+        $clockDev = $ca('attendance/check-in') ? \backend\components\AttendanceClock::currentDeveloper() : null;
+        if ($clockDev): ?>
+        <?= $this->render('@backend/views/_ui/_attendance_clock', ['developer' => $clockDev]) ?>
+        <?php endif; ?>
         <?php if ($ca('attendance/live')): ?>
         <a href="<?= \yii\helpers\Url::to(['/attendance/live']) ?>" class="gd-icon-btn" title="Live attendance" aria-label="Live attendance">
             <span class="live-hdr-dot"></span> <span class="tb-label">Live</span>
@@ -901,11 +917,14 @@ $navAria   = fn(string $id): string => $id === $activeNav ? 'true' : 'false';
                 <li><span class="dropdown-header"><?= Html::encode($username) ?></span></li>
                 <li><?= Html::a('<i class="fas fa-user me-2"></i>My Profile', $profileUrl, ['class' => 'dropdown-item', 'encode' => false]) ?></li>
                 <li><?= Html::a('<i class="fas fa-key me-2"></i>Change Password', ['/site/change-password'], ['class' => 'dropdown-item', 'encode' => false]) ?></li>
+                <li><hr class="dropdown-divider"></li>
+                <li>
+                    <?= Html::beginForm(['/site/logout'], 'post', ['id' => 'logout-form', 'class' => 'm-0']) ?>
+                    <button type="submit" class="dropdown-item text-danger" id="logout-btn"><i class="fas fa-sign-out-alt me-2"></i>Logout</button>
+                    <?= Html::endForm() ?>
+                </li>
             </ul>
         </div>
-        <?= Html::beginForm(['/site/logout'], 'post', ['id' => 'logout-form', 'class' => 'm-0']) ?>
-        <button type="submit" class="gd-logout" id="logout-btn" title="Logout"><i class="fas fa-sign-out-alt"></i><span class="gd-logout-label">Logout</span></button>
-        <?= Html::endForm() ?>
         <?php else: ?>
         <?= Html::a('Login', ['/site/login'], ['class' => 'btn btn-sm btn-primary']) ?>
         <?php endif; ?>
@@ -1506,6 +1525,8 @@ JS, \yii\web\View::POS_READY);
 <?php $this->endBody() ?>
 <?php $ajaxPager = Yii::getAlias("@webroot/js/ajax-pager.js"); ?>
 <!-- AJAX pagination + sorting for every list (web/js/ajax-pager.js) -->
+<?php $globalSearch = Yii::getAlias('@webroot/js/global-search.js'); ?>
+<script src="<?= Yii::$app->request->baseUrl ?>/js/global-search.js?v=<?= is_file($globalSearch) ? filemtime($globalSearch) : 1 ?>"></script>
 <script src="<?= Yii::$app->request->baseUrl ?>/js/ajax-pager.js?v=<?= is_file($ajaxPager) ? filemtime($ajaxPager) : 1 ?>"></script>
 </body>
 </html>

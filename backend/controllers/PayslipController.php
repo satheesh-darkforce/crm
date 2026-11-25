@@ -196,7 +196,8 @@ class PayslipController extends Controller
             $permCount   = $this->getPermissionCount($dev->id, $fromDate, $toDate);
             $lateLop     = $this->getLateLop($dev->id, $fromDate, $toDate);
             $sandwichLop = $this->getSandwichLop($dev->id, $fromDate, $toDate);
-            $totalLop    = $absentLop + $lateLop + $sandwichLop;
+            $totalLop    = $absentLop + $lateLop + $sandwichLop
+                         + \backend\components\LopCalculator::hoursLop($dev->id, $fromDate, $toDate);   // short working hours
 
             // Mirror the saved payslip (PayslipGenerator::buildPayslip): base pay is
             // net_salary else gross; PF/ESI/PT come from Manage Deductions settings.
@@ -300,7 +301,8 @@ class PayslipController extends Controller
 
         $absentLop = $this->getAbsentLop($devId, $fromDate, $toDate);
         $lateLop   = $this->getLateLop($devId, $fromDate, $toDate);
-        $totalLop  = $absentLop + $lateLop + $this->getSandwichLop($devId, $fromDate, $toDate);
+        $totalLop  = $absentLop + $lateLop + $this->getSandwichLop($devId, $fromDate, $toDate)
+                   + \backend\components\LopCalculator::hoursLop($devId, $fromDate, $toDate);   // short working hours
 
         // PF/ESI/PT + earnings from the central settings; applicability from the
         // employee's flags. The posted $deductionData is no longer used.

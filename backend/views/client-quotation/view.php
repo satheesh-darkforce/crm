@@ -151,6 +151,20 @@ $fmtStamp = static fn($d) => !empty($d) ? date('d M Y, h:i A', strtotime((string
         </div>
     </div>
 
+    <?php
+    $linked = [];
+    if ($model->client && UserAccess::checkAccess('client/view')) {
+        $linked[] = ['icon' => 'user', 'label' => 'Client', 'text' => $model->client->client_name, 'url' => ['/client/view', 'id' => $model->client_id], 'tone' => 'accent'];
+    }
+    if ($model->lead_id && ($ql = $model->lead) && UserAccess::checkAccess('lead/view') && \backend\components\LeadAccess::canAccess($ql)) {
+        $linked[] = ['icon' => 'bolt', 'label' => 'Lead', 'text' => $ql->client_name, 'sub' => $ql->getLeadStatusLabel(), 'url' => ['/lead/view', 'id' => $ql->id], 'tone' => 'neutral'];
+    }
+    foreach ($model->invoices as $qi) {
+        $linked[] = ['icon' => 'receipt', 'label' => 'Invoice', 'text' => $qi->invoice_no ?: 'Draft', 'sub' => '₹' . number_format((float) $qi->net_total, 0) . ' · ' . ((int) $qi->payment_status === 2 ? 'Paid' : ((int) $qi->payment_status === 1 ? 'Part paid' : 'Unpaid')), 'url' => ['/invoice/view', 'id' => $qi->id], 'tone' => (int) $qi->payment_status === 2 ? 'success' : 'warning'];
+    }
+    ?>
+    <?= $this->render('@backend/views/_ui/_linked', ['items' => $linked]) ?>
+
     <!-- Quotation Info ──────────────────────────────────────────────────── -->
     <div class="cq-section">
         <div class="cq-section-head">
@@ -184,11 +198,11 @@ $fmtStamp = static fn($d) => !empty($d) ? date('d M Y, h:i A', strtotime((string
             </div>
             <div class="col-md-4 cq-field">
                 <span class="lbl">Quoted By</span>
-                <span class="val <?= empty($user->username) ? 'muted' : '' ?>"><?= Html::encode($user->username ?? '—') ?></span>
+                <span class="val <?= empty($user) ? 'muted' : '' ?>"><?= Html::encode($user ? $user->displayName() : '—') ?></span>
             </div>
             <div class="col-md-4 cq-field<?= $simple ? ' d-none' : '' ?>">
                 <span class="lbl">Additional Quote By</span>
-                <span class="val <?= empty($additionalUser->username) ? 'muted' : '' ?>"><?= Html::encode($additionalUser->username ?? '—') ?></span>
+                <span class="val <?= empty($additionalUser) ? 'muted' : '' ?>"><?= Html::encode($additionalUser ? $additionalUser->displayName() : '—') ?></span>
             </div>
             <div class="col-12 cq-field">
                 <span class="lbl">Address</span>

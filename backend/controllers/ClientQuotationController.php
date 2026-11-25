@@ -136,6 +136,24 @@ class ClientQuotationController extends Controller
         $lines = [];
         $lineErrors = [];
 
+        // Started from a lead (lead/create-quotation): link it and prefill from the lead.
+        $fromLead = null;
+        if ($leadId = (int) Yii::$app->request->get('lead_id', 0)) {
+            $fromLead = \backend\models\Lead::find()->where(['id' => $leadId])->andWhere(['<>', 'status', 0])->one();
+            if ($fromLead && \backend\components\LeadAccess::canAccess($fromLead)) {
+                $model->lead_id = $fromLead->id;
+                if (!Yii::$app->request->isPost) {
+                    $interests = implode(' + ', $fromLead->getInterests()->select('name')->column());
+                    $place     = trim((string) preg_replace('/,.*$/', '', (string) $fromLead->address));
+                    $model->project_name = mb_substr(trim(($fromLead->subject ?: $interests ?: 'Quotation') . ($place !== '' ? ' — ' . $place : '')), 0, 255);
+                    $model->address      = $fromLead->address ?: null;
+                    $lines = \backend\components\SalesFlow::suggestedLines($fromLead);
+                }
+            } else {
+                $fromLead = null;
+            }
+        }
+
         // Ajax validation pass for ActiveForm.
         if (Yii::$app->request->isAjax && $model->load(Yii::$app->request->post())) {
             $now = date('Y-m-d H:i:s');
@@ -158,6 +176,7 @@ class ClientQuotationController extends Controller
             $model->status      = 1;
             $model->quoted_by   = (int) Yii::$app->user->id;
             $model->parent_id   = null;
+            $model->lead_id     = $fromLead ? $fromLead->id : null; // only the access-checked lead from the URL
 
             [$lines, $totals, $lineErrors] = $this->readQuoteItems($model);
             if (empty($model->client_id)) {
@@ -168,7 +187,8 @@ class ClientQuotationController extends Controller
                 if ($file = UploadedFile::getInstance($fileModel, 'file_path')) {
                     $this->saveQuotationFile($model, $file);
                 }
-                Yii::$app->session->setFlash('success', 'Quotation created successfully');
+                \backend\components\SalesFlow::onQuoteSaved($model);
+                Yii::$app->session->setFlash('success', 'Quotation created successfully' . ($model->lead_id ? ' — the lead is updated.' : ''));
                 return $this->redirect(['view', 'id' => $model->id]);
             } else {
                 $errors = $model->getFirstErrors();
@@ -184,6 +204,7 @@ class ClientQuotationController extends Controller
             'quotenum'      => $nextQuoteSequence,
             'lines'         => $lines,
             'lineErrors'    => $lineErrors,
+            'fromLead'      => $fromLead,
         ]);
     }
 
@@ -577,8 +598,7 @@ class ClientQuotationController extends Controller
             ]);
 
             $mpdf = $this->createQuotationPdf();
-            $this->applyQuotationPdfBranding($mpdf);
-            $mpdf->WriteHTML($html);
+            $this->writeQuotationCover($mpdf, $html);
 
             $tempPdf = Yii::getAlias('@runtime') . '/form_' . uniqid() . '.pdf';
             $mpdf->Output($tempPdf, Destination::FILE);
@@ -648,11 +668,10 @@ class ClientQuotationController extends Controller
         ]);
 
         $mpdf = $this->createQuotationPdf();
-        $this->applyQuotationPdfBranding($mpdf);
-        $mpdf->WriteHTML($html);
+        $this->writeQuotationCover($mpdf, $html);
         // Item-based quote: add the items page (lines, GST summary, bank, terms).
         if ($latestQuote && $latestQuote->hasItems()) {
-            $mpdf->AddPage();
+            $this->addQuotationLetterheadPage($mpdf);
             $mpdf->WriteHTML($this->renderPartial('_pdf_items', [
                 'model' => $latestQuote,
                 'bank'  => \backend\models\BankDetail::find()->where(['status' => 1])->orderBy(['is_default' => SORT_DESC, 'id' => SORT_ASC])->one(),
@@ -879,6 +898,7 @@ class ClientQuotationController extends Controller
             Yii::$app->session->setFlash('error', 'Pick a valid status.');
         } else {
             $model->updateAttributes(['quote_status' => $status, 'modified_at' => date('Y-m-d H:i:s')]);
+            \backend\components\SalesFlow::onQuoteStatus($model);
             Yii::$app->session->setFlash('success', 'Quotation marked ' . ClientQuotation::quoteStatusOptions()[$status] . '.');
         }
         return $this->redirect(['view', 'id' => $id]);
@@ -889,7 +909,7 @@ class ClientQuotationController extends Controller
     {
         $src  = $this->findModel($id);
         $copy = new ClientQuotation();
-        foreach (['client_id', 'project_name', 'address', 'address_id', 'quote_for', 'deployment_type', 'alternate_quote_by', 'estimation_cost',
+        foreach (['client_id', 'lead_id', 'project_name', 'address', 'address_id', 'quote_for', 'deployment_type', 'alternate_quote_by', 'estimation_cost',
                   'tax_mode', 'terms', 'notes'] as $a) {
             if ($copy->hasAttribute($a)) {
                 $copy->$a = $src->$a;
@@ -1262,14 +1282,14 @@ class ClientQuotationController extends Controller
     {
         // Quote By filter: active employees only (usertype=2 = developer/employee,
         // status=1). Admins (usertype=1) and clients/sub-admins are excluded.
-        $rows = User::find()
-            ->select(['user_id', 'username'])
+        $ids = User::find()
+            ->select('user_id')
             ->where(['status' => 1])
             ->andWhere(['usertype' => 2])
-            ->orderBy(['username' => SORT_ASC])
-            ->asArray()
-            ->all();
-        return ArrayHelper::map($rows, 'user_id', 'username');
+            ->column();
+        $names = User::displayNames($ids);
+        asort($names, SORT_NATURAL | SORT_FLAG_CASE);
+        return $names;
     }
 
     private function findPopupQuoteByUser(int $userId): ?Developer
@@ -1380,6 +1400,32 @@ class ClientQuotationController extends Controller
         ]);
     }
 
+    /**
+     * Page 1: the full-bleed cover (no margins, no letterhead). The letterhead
+     * header/footer are defined here and switched on by addQuotationLetterheadPage().
+     */
+    private function writeQuotationCover(Mpdf $mpdf, string $html): void
+    {
+        $this->applyQuotationPdfBranding($mpdf);
+        $mpdf->AddPageByArray([
+            'margin-left' => 0, 'margin-right' => 0, 'margin-top' => 0, 'margin-bottom' => 0,
+            'margin-header' => 0, 'margin-footer' => 0,
+            'odd-header-value' => -1, 'odd-footer-value' => -1,
+        ]);
+        $mpdf->WriteHTML($html);
+    }
+
+    /** Starts a normal page with the letterhead header/footer (stays on for later pages). */
+    private function addQuotationLetterheadPage(Mpdf $mpdf): void
+    {
+        $mpdf->AddPageByArray([
+            'margin-left' => 12, 'margin-right' => 12, 'margin-top' => 30, 'margin-bottom' => 20,
+            'margin-header' => 9, 'margin-footer' => 9,
+            'odd-header-name' => 'html_quoteHeader', 'odd-header-value' => 1,
+            'odd-footer-name' => 'html_quoteFooter', 'odd-footer-value' => 1,
+        ]);
+    }
+
     private function applyQuotationPdfBranding(Mpdf $mpdf): void
     {
         // Company details: params['company'] (backend\components\Company).
@@ -1392,7 +1438,10 @@ class ClientQuotationController extends Controller
         $header = '<table width="100%" style="border-collapse:collapse; font-family:Arial, sans-serif;">'
             . '<tr>'
             . '<td style="width:65%; border:none;">'
-            . (is_file($logoPath) ? '<img src="' . $logoPath . '" style="height:70px;">' : '')
+            // mPDF needs GD for PNGs with transparency; show the name instead of a broken image.
+            . (is_file($logoPath) && (extension_loaded('gd') || !preg_match('/\.png$/i', $logoPath))
+                ? '<img src="' . $logoPath . '" style="height:70px;">'
+                : '<span style="font-size:18px; font-weight:700; color:#0f3d24;">' . Html::encode($footerCompany) . '</span>')
             . '</td>'
             . '<td style="width:35%; border:none; text-align:right; color:#1f2a44; font-size:13px; font-weight:700; padding-top:8px;">'
             . ($companyGst !== '' ? 'GSTIN: ' . Html::encode($companyGst) : Html::encode($footerContact))
@@ -1404,7 +1453,7 @@ class ClientQuotationController extends Controller
             . '<div><b>' . Html::encode($footerContact) . '</b></div>'
             . '</div>';
 
-        $mpdf->SetHTMLHeader($header);
-        $mpdf->SetHTMLFooter($footer);
+        $mpdf->DefHTMLHeaderByName('quoteHeader', $header);
+        $mpdf->DefHTMLFooterByName('quoteFooter', $footer);
     }
 }

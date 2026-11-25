@@ -22,7 +22,7 @@ if ($isPdf) {
 <!DOCTYPE html>
 <html>
 <head>
-<title>Invoice</title>
+<title>Invoice <?= htmlspecialchars((string)($model->invoice_no ?: "#" . $model->id)) ?></title>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style type="text/css">

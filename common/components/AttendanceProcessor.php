@@ -285,6 +285,30 @@ class AttendanceProcessor
 
             $totalLop = $leaveLop + $morningLeaveLop + $eveningLeaveLop + $latelopMorning + $latelopEvening;
 
+            // Working hours from the header clock (check-in → breaks → check-out).
+            // Short hours on a working day cost LOP (WorkTime::hoursLop); a day the
+            // admin excused or marked as office work is never charged.
+            $workedMinutes = null;
+            $breakMinutes  = 0;
+            $breakCount    = 0;
+            $hoursLop      = 0.0;
+            if ($present === 1) {
+                $wt            = WorkTime::forDay((int)$developer->id, $date);
+                $breakMinutes  = intdiv($wt['breakSecs'], 60);
+                $breakCount    = count($wt['breaks']);
+                $workedMinutes = $wt['workedSecs'] !== null ? intdiv($wt['workedSecs'], 60) : null;
+                $excused = (int)($row->lop_exempt ?? 0) === 1
+                    || (int)($row->morning_office_work ?? 0) === 1 || (int)($row->evening_office_work ?? 0) === 1;
+                if ($workedMinutes !== null && $isHoliday === 0 && !$excused) {
+                    $hoursLop = WorkTime::hoursLop(
+                        $workedMinutes,
+                        $leaveSettings ?? LeaveSettings::current(),
+                        self::approvedPermissionMinutes($date, (int)$developer->id),
+                        $halfSession !== null
+                    );
+                }
+            }
+
             $row->developer_id      = (int)$developer->id;
             $row->attendance_date   = $date;
             $row->in_time           = $inTime;
@@ -308,6 +332,10 @@ class AttendanceProcessor
             $row->evening_leave_lop = (string)$eveningLeaveLop;
             // Stamp the comp-off credit on the row; preserve a prior credit untouched.
             $row->cl_credited       = ($creditHoliday || $alreadyCredited) ? 1 : (int)($row->cl_credited ?? 0);
+            $row->worked_minutes    = $workedMinutes;
+            $row->break_minutes     = $breakMinutes;
+            $row->break_count       = $breakCount;
+            $row->hours_lop         = (string)$hoursLop;
             if ($row->isNewRecord) {
                 $row->created_date = date('Y-m-d H:i:s');
             }
@@ -379,6 +407,22 @@ class AttendanceProcessor
      *
      * @param string $side 'morning' | 'evening' (kept for call-site clarity)
      */
+    /** Approved hourly permission time on $date, in minutes — counted as worked by the hours rule. */
+    private static function approvedPermissionMinutes(string $date, int $devId): int
+    {
+        $hours = (float)LeaveRequests::find()
+            ->where([
+                'status'             => 1,
+                'developer_id'       => $devId,
+                'leave_type'         => LeaveRequests::TYPE_PERMISSION,
+                'request_status'     => LeaveRequests::REQ_STATUS_APPROVED,
+                'permission_session' => LeaveRequests::SESSION_NONE,
+            ])
+            ->andWhere(['from_date' => $date])
+            ->sum('permission_hours');
+        return (int)round($hours * 60);
+    }
+
     private static function hasApprovedPermission(string $date, int $devId, string $side): bool
     {
         return LeaveRequests::find()

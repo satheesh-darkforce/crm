@@ -1,0 +1,84 @@
+/* ═══════════════════════════════════════════════════════════════════════
+   Header attendance clock — views/_ui/_attendance_clock.php.
+   Status chip (dot + label + live timer) followed by the actions that make
+   sense right now; the chip opens today's timeline. Loaded by AttendanceClockAsset.
+   ═══════════════════════════════════════════════════════════════════════ */
+
+.ac { --ac-go: #16a34a; --ac-break: #d97706; --ac-out: #dc2626; --ac-idle: #94a3b8;
+      display: inline-flex; align-items: center; gap: .4rem; position: relative; }
+.ac[data-ac-state="working"] { --ac-tone: var(--ac-go); }
+.ac[data-ac-state="break"]   { --ac-tone: var(--ac-break); }
+.ac[data-ac-state="none"],
+.ac[data-ac-state="done"]    { --ac-tone: var(--ac-idle); }
+
+.ac-chip {
+    height: 38px; display: inline-flex; align-items: center; gap: .5rem; padding: 0 .8rem;
+    border: 1px solid var(--gd-border, #e2e8f0); border-radius: 10px; background: #fff;
+    font-size: .82rem; color: var(--app-text, #334155); white-space: nowrap;
+}
+.ac-chip:hover { background: var(--gd-hover, #f8fafc); }
+.ac-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ac-tone); flex-shrink: 0; }
+.ac[data-ac-state="working"] .ac-dot,
+.ac[data-ac-state="break"] .ac-dot { box-shadow: 0 0 0 0 var(--ac-tone); animation: ac-pulse 2s infinite; }
+@keyframes ac-pulse {
+    0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ac-tone) 55%, transparent); }
+    70% { box-shadow: 0 0 0 7px transparent; }
+    100% { box-shadow: 0 0 0 0 transparent; }
+}
+.ac-chip-label { color: var(--app-text-muted, #64748b); }
+.ac-timer { font-weight: 700; color: var(--app-text-strong, #0f172a); font-variant-numeric: tabular-nums; }
+.ac-timer:empty { display: none; }
+.ac[data-ac-state="break"] .ac-chip { background: #fffbeb; border-color: #fde68a; }
+.ac[data-ac-state="break"] .ac-timer { color: #b45309; }
+
+.ac-actions { display: inline-flex; gap: .4rem; }
+.ac-actions:empty { display: none; }
+.ac-btn {
+    height: 38px; display: inline-flex; align-items: center; gap: .4rem; padding: 0 .85rem;
+    border-radius: 10px; border: 1px solid transparent; font-size: .82rem; font-weight: 600; white-space: nowrap;
+    transition: filter .15s ease, background .15s ease;
+}
+.ac-btn-go { background: var(--ac-go); color: #fff; }
+.ac-btn-go:hover { filter: brightness(.93); }
+.ac-btn-soft { background: #fffbeb; color: #b45309; border-color: #fde68a; }
+.ac-btn-soft:hover { background: #fef3c7; }
+.ac-btn-out { background: #fff; color: var(--ac-out); border-color: #fecaca; }
+.ac-btn-out:hover { background: #fef2f2; }
+.ac-btn:focus-visible, .ac-chip:focus-visible { outline: 2px solid var(--app-accent, #7366ff); outline-offset: 2px; }
+.ac.is-busy .ac-btn { opacity: .6; pointer-events: none; }
+
+/* Today panel */
+.ac-panel { width: 320px; padding: 0; border: 1px solid var(--gd-border, #e2e8f0); border-radius: 12px; box-shadow: 0 12px 32px rgba(15, 23, 42, .12); overflow: hidden; }
+.ac-p-head { display: flex; justify-content: space-between; align-items: center; padding: .85rem 1rem; border-bottom: 1px solid var(--app-border-soft, #eef1f5); }
+.ac-p-title { font-weight: 700; color: var(--app-text-strong, #0f172a); }
+.ac-p-sub { font-size: .76rem; color: var(--app-text-muted, #64748b); }
+.ac-p-badge { font-size: .72rem; font-weight: 600; padding: .2rem .6rem; border-radius: 999px; color: #fff; background: var(--ac-tone); }
+.ac-p-times { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; padding: .85rem 1rem .25rem; }
+.ac-p-times div { background: #f8fafc; border-radius: 8px; padding: .5rem .65rem; }
+.ac-p-times span { display: block; font-size: .7rem; text-transform: uppercase; letter-spacing: .05em; color: var(--app-text-muted, #64748b); font-weight: 600; }
+.ac-p-times strong { font-size: .95rem; color: var(--app-text-strong, #0f172a); }
+.ac-meter { padding: .6rem 1rem 0; }
+.ac-meter-top { display: flex; justify-content: space-between; font-size: .8rem; margin-bottom: .3rem; }
+.ac-meter-top span { color: var(--app-text-muted, #64748b); }
+.ac-meter-top strong { font-variant-numeric: tabular-nums; }
+.ac-bar { height: 6px; border-radius: 999px; background: #eef2f7; overflow: hidden; }
+.ac-bar i { display: block; height: 100%; width: 0; border-radius: inherit; background: var(--ac-go); transition: width .4s ease; }
+.ac-bar-break i { background: var(--ac-break); }
+.ac-bar-break.is-over i { background: var(--ac-out); }
+.ac-meter-note { font-size: .72rem; color: var(--app-text-muted, #64748b); margin-top: .25rem; }
+.ac-timeline { list-style: none; margin: .7rem 1rem 0; padding: .5rem 0 0; border-top: 1px dashed var(--gd-border, #e2e8f0); font-size: .8rem; }
+.ac-timeline li { display: flex; align-items: center; gap: .5rem; padding: .2rem 0; color: var(--app-text, #334155); }
+.ac-tl-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ac-break); flex-shrink: 0; }
+.ac-timeline li.is-live { font-weight: 600; color: #b45309; }
+.ac-tl-dur { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--app-text-muted, #64748b); }
+.ac-p-hint { font-size: .76rem; color: var(--app-text-muted, #64748b); margin: .75rem 1rem 0; }
+.ac-p-link { display: block; margin-top: .75rem; padding: .65rem 1rem; border-top: 1px solid var(--app-border-soft, #eef1f5); font-size: .8rem; font-weight: 600; color: var(--app-accent, #7366ff); text-decoration: none; }
+.ac-p-link:hover { background: #f8fafc; }
+
+/* Narrow screens: icons only, keep the timer */
+@media (max-width: 1199.98px) { .ac-chip-label { display: none; } }
+@media (max-width: 767.98px) {
+    .ac-btn { padding: 0 .65rem; }
+    .ac-btn-text { display: none; }
+    .ac-panel { width: min(320px, calc(100vw - 24px)); }
+}

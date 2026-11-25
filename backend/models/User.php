@@ -40,6 +40,10 @@ class User extends ActiveRecord implements IdentityInterface
     const TYPE_CLIENT    = 3;
     const TYPE_SUBADMIN  = 4;
 
+    /** Login names: start with a letter or digit, then letters, digits, . _ - @ (3–50). */
+    public const USERNAME_PATTERN = '/^[A-Za-z0-9][A-Za-z0-9._@-]{2,49}$/';
+    public const PASSWORD_MIN = 8;
+
     public static function tableName(): string
     {
         return 'user';
@@ -48,12 +52,15 @@ class User extends ActiveRecord implements IdentityInterface
     public function rules(): array
     {
         return [
+            [['username'], 'trim'],
             [['username', 'password', 'usertype', 'status'], 'required'],
+            [['username'], 'match', 'pattern' => self::USERNAME_PATTERN, 'when' => fn($m) => $m->isNewRecord || $m->isAttributeChanged('username'),
+                'message' => 'Username: 3–50 characters — letters, numbers, dot, dash, underscore or @, no spaces.'],
             [['usertype', 'status', 'force_password_change', 'is_tester'], 'integer'],
             [['last_password_changed_date'], 'safe'],
             [['username'], 'string', 'max' => 50],
             [['password'], 'string', 'max' => 200],
-            [['username'], 'unique'],
+            [['username'], 'unique', 'message' => 'The username "{value}" is already taken.'],
         ];
     }
 
@@ -110,19 +117,62 @@ class User extends ActiveRecord implements IdentityInterface
     }
 
     /**
-     * Validates password against stored SHA1 hash.
+     * Checks a password. New passwords are bcrypt hashes; accounts from the old system
+     * still hold unsalted SHA-1 and keep working until their next login rehashes them.
      */
     public function validatePassword(string $password): bool
     {
-        return $this->password === sha1($password);
+        $hash = (string) $this->password;
+        if ($password === '' || $hash === '') {
+            return false;
+        }
+        if (str_starts_with($hash, '$2y$')) {
+            return Yii::$app->security->validatePassword($password, $hash);
+        }
+        return hash_equals($hash, sha1($password));
     }
 
-    /**
-     * Sets password using SHA1 hash.
-     */
+    /** True while the stored hash is the old SHA-1 kind. */
+    public function needsRehash(): bool
+    {
+        return !str_starts_with((string) $this->password, '$2y$');
+    }
+
+    /** Stores a bcrypt hash and the change date. */
     public function setPassword(string $password): void
     {
-        $this->password = sha1($password);
+        $this->password = Yii::$app->security->generatePasswordHash($password, 12);
+        if ($this->hasAttribute('last_password_changed_date')) {
+            $this->last_password_changed_date = date('Y-m-d H:i:s');
+        }
+    }
+
+    /** Why a new password is not acceptable, or null when it is fine. */
+    public static function passwordProblem(string $password, ?string $username = null): ?string
+    {
+        if (mb_strlen($password) < self::PASSWORD_MIN) {
+            return 'The password must be at least ' . self::PASSWORD_MIN . ' characters.';
+        }
+        if (!preg_match('/[A-Za-z]/', $password) || !preg_match('/\d/', $password)) {
+            return 'The password must contain at least one letter and one number.';
+        }
+        if ($username !== null && $username !== '' && strcasecmp($password, $username) === 0) {
+            return 'The password cannot be the same as the username.';
+        }
+        return null;
+    }
+
+    /** A random password that passes passwordProblem() (no look-alike characters). */
+    public static function generatePassword(int $length = 10): string
+    {
+        $letters = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ';
+        $digits  = '23456789';
+        $all     = $letters . $digits;
+        $p = $letters[random_int(0, strlen($letters) - 1)] . $digits[random_int(0, 7)];
+        while (strlen($p) < $length) {
+            $p .= $all[random_int(0, strlen($all) - 1)];
+        }
+        return str_shuffle($p);
     }
 
     // ── API Token Management ─────────────────────────────────────────────────
@@ -198,6 +248,39 @@ class User extends ActiveRecord implements IdentityInterface
     {
         $dev = $this->developer;
         return $dev ? (int)$dev->id : null;
+    }
+
+    /**
+     * The person's name for screens — employee name, admin first/last name or client
+     * name, falling back to the username. Retired logins ("… - deleted @…") read "(deleted)".
+     */
+    public function displayName(): string
+    {
+        return self::displayNames([(int)$this->user_id])[(int)$this->user_id] ?? (string)$this->username;
+    }
+
+    /** user_id => display name for many users in three queries (lists, filters, columns). */
+    public static function displayNames(array $userIds): array
+    {
+        $ids = array_values(array_unique(array_filter(array_map('intval', $userIds))));
+        if (!$ids) {
+            return [];
+        }
+        $names = [];
+        foreach (self::find()->select(['user_id', 'username'])->where(['user_id' => $ids])->asArray()->all() as $u) {
+            $names[(int)$u['user_id']] = preg_replace('/\s*-\s*deleted\s*@.*$/i', ' (deleted)', (string)$u['username']);
+        }
+        foreach (ClientModel::find()->select(['user_id', 'client_name'])->where(['user_id' => $ids])->asArray()->all() as $c) {
+            if (trim((string)$c['client_name']) !== '') { $names[(int)$c['user_id']] = trim($c['client_name']); }
+        }
+        foreach (Admin::find()->select(['user_id', 'first_name', 'last_name'])->where(['user_id' => $ids])->asArray()->all() as $a) {
+            $n = trim($a['first_name'] . ' ' . $a['last_name']);
+            if ($n !== '') { $names[(int)$a['user_id']] = $n; }
+        }
+        foreach (Developer::find()->select(['user_id', 'developer_name'])->where(['user_id' => $ids])->asArray()->all() as $d) {
+            if (trim((string)$d['developer_name']) !== '') { $names[(int)$d['user_id']] = trim($d['developer_name']); }
+        }
+        return $names;
     }
 
     public function getTypeName(): string

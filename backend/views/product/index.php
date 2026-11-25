@@ -91,7 +91,7 @@ $actions = ($can['categories'] ? Html::a('<i class="fas fa-tags me-1"></i>Catego
                                 </div>
                             </div>
                         </td>
-                        <td class="mono" data-label="Code"><?= Html::encode($p->product_code ?: '—') ?></td>
+                        <td class="mono text-nowrap" data-label="Code"><?= Html::encode($p->product_code ?: '—') ?></td>
                         <td data-label="Category"><?= Html::encode($p->category->name ?? '—') ?></td>
                         <td class="mono" data-label="HSN / SAC"><?= Html::encode($p->hsn_code ?: '—') ?></td>
                         <td class="text-end num" data-label="Price">

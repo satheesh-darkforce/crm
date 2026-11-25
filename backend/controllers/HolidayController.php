@@ -27,8 +27,16 @@ class HolidayController extends Controller
         $model       = new Holiday();
         $model->status = 1;
 
+        // Every employee can see the holiday list (a default permission); only admins
+        // and people explicitly given "Holidays Settings" can add holidays here.
+        $user      = Yii::$app->user->identity;
+        $canManage = $user->isAdmin() || $user->isSubAdmin() || \common\components\UserAccess::checkSpecificMenuAccess('holiday/index');
+
         // Handle inline create form POST
         if (Yii::$app->request->isPost) {
+            if (!$canManage) {
+                throw new \yii\web\ForbiddenHttpException('Only HR can add holidays.');
+            }
             $post = Yii::$app->request->post('Holiday', []);
             $model->date   = $post['date'] ?? '';
             $model->reason = trim($post['reason'] ?? '');
@@ -47,7 +55,7 @@ class HolidayController extends Controller
         // Listing query
         $query = Holiday::find()
             ->where(['status' => 1])
-            ->orderBy(['date' => SORT_DESC]);
+            ->orderBy(['date' => SORT_ASC]);   // calendar order
 
         $dataProvider = new ActiveDataProvider([
             'query'      => $query,
@@ -62,7 +70,7 @@ class HolidayController extends Controller
             ->orderBy('d.developer_name')
             ->all();
 
-        return $this->render('index', compact('dataProvider', 'model', 'developers'));
+        return $this->render('index', compact('dataProvider', 'model', 'developers', 'canManage'));
     }
 
     /**

@@ -6,6 +6,7 @@ use common\components\UserAccess;
 use backend\components\LopCalculator;
 use backend\models\Attendance;
 use backend\models\AttendanceVerification;
+use backend\components\AttendanceClock;
 use backend\models\DailyAttendance;
 use backend\models\Developer;
 use backend\models\DeveloperAllowanceDeduction;
@@ -32,7 +33,8 @@ class AttendanceController extends Controller
     {
         return array_merge(parent::behaviors(), [
             'verbs' => ['class' => \yii\filters\VerbFilter::class, 'actions' => [
-                'check-in' => ['POST'], 'check-out' => ['POST'], 'verify-attendance' => ['POST'],
+                'check-in' => ['POST'], 'check-out' => ['POST'], 'break-start' => ['POST'], 'break-end' => ['POST'],
+                'verify-attendance' => ['POST'],
             ]],
         ]);
     }
@@ -258,8 +260,6 @@ class AttendanceController extends Controller
             $att     = $attByDev[(int) $dev->id] ?? null;
             $present = $att && $att->in_time;
             $running = $runningByUser[$uid] ?? null;
-            $hasLog  = $hasLogByUser[$uid] ?? false;
-            $worked  = $workedByUser[$uid] ?? 0;
 
             $checkIn  = $present ? $att->in_time : null;
             // Treat NULL / empty / legacy zero-dates as "not checked out yet".
@@ -268,16 +268,18 @@ class AttendanceController extends Controller
                 $checkOut = $att->out_time;
             }
 
+            // The header clock is the source of truth for breaks: someone is on a
+            // break only when they pressed Break (not merely between task timers).
+            $clock = $present ? \common\components\WorkTime::forDay((int) $dev->id, $today, $now) : null;
+
             if (!$present) {
                 $status = 'absent';
             } elseif ($checkOut) {
                 $status = 'checked_out';
-            } elseif ($running) {
-                $status = 'working';
-            } elseif ($hasLog) {
+            } elseif ($clock && $clock['state'] === \common\components\WorkTime::STATE_BREAK) {
                 $status = 'break';
             } else {
-                $status = 'no_task';
+                $status = 'working';
             }
 
             // Project / task columns. When actively working, show the running
@@ -316,11 +318,8 @@ class AttendanceController extends Controller
             // Only the currently-running task's elapsed time is excluded (it is
             // working time), so an employee actively on a task still accrues
             // break for all the idle stretches earlier in the day.
-            $breakSecs = null;
-            if ($present) {
-                $endRef    = $checkOut ? (int) strtotime($checkOut) : $now;
-                $breakSecs = max(0, ($endRef - (int) strtotime($checkIn)) - $worked);
-            }
+            // Break = the real breaks taken today (header clock), not idle time between tasks.
+            $breakSecs = $clock ? $clock['breakSecs'] : null;
 
             $rows[] = [
                 'developerId' => (int) $dev->id,
@@ -455,11 +454,10 @@ class AttendanceController extends Controller
                 $query->andWhere(['d.branch' => (int)$branch]);
             }
         } else {
-            // Developer without elevated permission: restrict to own records only.
+            // Developer without elevated permission: restrict to own records only
+            // (no employee profile → no rows, never everyone's).
             $selfDev = Developer::findOne(['user_id' => $user->user_id, 'status' => 1]);
-            if ($selfDev) {
-                $query->andWhere(['d.id' => $selfDev->id]);
-            }
+            $query->andWhere(['d.id' => $selfDev ? $selfDev->id : 0]);
         }
 
         $developers = $query->all();
@@ -746,9 +744,11 @@ class AttendanceController extends Controller
                 }
             }
 
-            $lateLop     = $totalLate * 0.5;
+            // Same figures as the grid and payroll (LopCalculator): late rule + short working hours.
+            $lop         = LopCalculator::summary((int)$dev->id, $fromDate, $toDate);
+            $lateLop     = (float)$lop['lateLop'];
             $leaveAbsLop = $totalAbs;
-            $totalLopAll = $totalAbs + $lateLop;
+            $totalLopAll = $totalAbs + $lateLop + (float)$lop['hoursLop'] + (float)$lop['sandwichLop'];
             $clBackup    = (float)$dev->cl_backup;
 
             $sheet->fromArray([
@@ -851,9 +851,8 @@ class AttendanceController extends Controller
             ->where(['status' => 1])
             ->orderBy(['in_time' => SORT_DESC]);
 
-        if ($devId) {
-            $query->andWhere(['developer_id' => $devId]);
-        }
+        // Own records only — a login with no employee profile has none (never everyone's).
+        $query->andWhere(['developer_id' => $devId ?: 0]);
 
         if ($fromDate = Yii::$app->request->get('from_date')) {
             $query->andWhere(['>=', 'DATE(in_time)', date('Y-m-d', strtotime($fromDate))]);
@@ -994,7 +993,8 @@ class AttendanceController extends Controller
                         $sandwichLop = LopCalculator::sandwichLop($developer->id, $fromDate, $toDate);
 
                         $absnetAfterCl = max(0, $totalAbsent - $developer->cl_backup);
-                        $totalLop      = round($absnetAfterCl + $lateLopSum + $sandwichLop, 2);
+                        $hoursLopSum   = LopCalculator::hoursLop($developer->id, $fromDate, $toDate);   // short working hours
+                        $totalLop      = round($absnetAfterCl + $lateLopSum + $hoursLopSum + $sandwichLop, 2);
 
                         $record                  = new AttendanceVerification();
                         $record->developer_id    = $developer->id;
@@ -1362,103 +1362,49 @@ class AttendanceController extends Controller
     }
 
     // -----------------------------------------------------------------------
-    // Check In
+    // Header clock: check in → break / resume → check out (AttendanceClock)
     // -----------------------------------------------------------------------
 
-    public function actionCheckIn()
+    /** Today's clock state for the header (JSON). */
+    public function actionClock(): Response
     {
-        $user  = Yii::$app->user->identity;
-        $devId = $user->getDeveloperId();
-
-        if (!$devId) {
-            Yii::$app->session->setFlash('error', 'Invalid user. No developer profile linked.');
-            return $this->redirect(['my-attendance']);
-        }
-
-        $today = date('Y-m-d');
-
-        $transaction = Yii::$app->db->beginTransaction();
-        try {
-            // Lock the developer row to prevent concurrent check-ins
-            Yii::$app->db->createCommand(
-                'SELECT id FROM developer WHERE id = :id FOR UPDATE'
-            )->bindValue(':id', $devId)->queryScalar();
-
-            $existing = Attendance::find()
-                ->where(['status' => 1, 'developer_id' => $devId])
-                ->andWhere('DATE(in_time) = :today', [':today' => $today])
-                ->one();
-
-            if ($existing) {
-                $transaction->rollBack();
-                Yii::$app->session->setFlash('error', 'You have already checked in today.');
-                return $this->redirect(['my-attendance']);
-            }
-
-            $model               = new Attendance();
-            $model->developer_id = $devId;
-            $model->in_time      = date('Y-m-d H:i:s');
-            $model->in_ip        = Yii::$app->request->userIP;
-            $model->out_time     = null;
-            $model->out_ip       = null;
-            $model->status       = 1;
-
-            if ($model->save()) {
-                $transaction->commit();
-                Yii::$app->session->setFlash('success', 'Successfully checked in for today.');
-            } else {
-                $transaction->rollBack();
-                Yii::$app->session->setFlash('error', 'Something went wrong. Please try again.');
-            }
-        } catch (\Exception $e) {
-            $transaction->rollBack();
-            Yii::$app->session->setFlash('error', 'Something went wrong. Please try again.');
-        }
-
-        return $this->redirect(['my-attendance']);
+        $dev = AttendanceClock::currentDeveloper();
+        return $this->asJson($dev ? ['ok' => true, 'state' => AttendanceClock::state($dev)] : ['ok' => false, 'message' => 'No employee profile is linked to your login.']);
     }
 
-    // -----------------------------------------------------------------------
-    // Check Out
-    // -----------------------------------------------------------------------
-
-    public function actionCheckOut()
+    public function actionCheckIn(): Response
     {
-        $user  = Yii::$app->user->identity;
-        $devId = $user->getDeveloperId();
+        return $this->clockAction('checkIn');
+    }
 
-        if (!$devId) {
-            Yii::$app->session->setFlash('error', 'Invalid user. No developer profile linked.');
-            return $this->redirect(['my-attendance']);
+    public function actionBreakStart(): Response
+    {
+        return $this->clockAction('startBreak');
+    }
+
+    public function actionBreakEnd(): Response
+    {
+        return $this->clockAction('endBreak');
+    }
+
+    public function actionCheckOut(): Response
+    {
+        return $this->clockAction('checkOut');
+    }
+
+    /** Runs one clock action; JSON for the header, flash + redirect for a plain form post. */
+    private function clockAction(string $method): Response
+    {
+        $dev = AttendanceClock::currentDeveloper();
+        $res = $dev
+            ? AttendanceClock::$method($dev)
+            : ['ok' => false, 'message' => 'No employee profile is linked to your login.', 'state' => null];
+
+        if (Yii::$app->request->isAjax) {
+            return $this->asJson($res);
         }
-
-        $today = date('Y-m-d');
-
-        $record = Attendance::find()
-            ->where(['status' => 1, 'developer_id' => $devId])
-            ->andWhere('DATE(in_time) = :today', [':today' => $today])
-            ->one();
-
-        if (!$record) {
-            Yii::$app->session->setFlash('error', 'No check-in record found for today.');
-            return $this->redirect(['my-attendance']);
-        }
-
-        if ($record->out_time) {
-            Yii::$app->session->setFlash('error', 'You have already checked out today.');
-            return $this->redirect(['my-attendance']);
-        }
-
-        $record->out_time = date('Y-m-d H:i:s');
-        $record->out_ip   = Yii::$app->request->userIP;
-
-        if ($record->save(false)) {
-            Yii::$app->session->setFlash('success', 'Successfully checked out for today.');
-        } else {
-            Yii::$app->session->setFlash('error', 'Failed to check out. Please try again.');
-        }
-
-        return $this->redirect(['my-attendance']);
+        Yii::$app->session->setFlash($res['ok'] ? 'success' : 'error', $res['message']);
+        return $this->redirect(Yii::$app->request->referrer ?: ['my-attendance']);
     }
 
     // -----------------------------------------------------------------------

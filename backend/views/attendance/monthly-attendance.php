@@ -416,7 +416,8 @@ $leaveLabel = [
                         $lateLop     = (float)($lopSummary[$dev->id]['lateLop'] ?? 0);
                         $sandwichLop = (float)($lopSummary[$dev->id]['sandwichLop'] ?? 0);
                         $leaveAbsLop = $totalAbs;          // Yii1 reuses get_absent() for this column
-                        $totalLopAll = $totalAbs + $lateLop + $sandwichLop;
+                        $hoursLop    = (float)($lopSummary[$dev->id]['hoursLop'] ?? 0);   // short working hours (header clock)
+                        $totalLopAll = $totalAbs + $lateLop + $hoursLop + $sandwichLop;
                         $clBackup    = (float)$dev->cl_backup;
 
                         $teamLabel = \backend\models\Developer::$teams[$dev->team] ?? '—';
@@ -503,7 +504,7 @@ $leaveLabel = [
                         <td class="sticky-totallate fw-semibold"><?= $totalLate ?></td>
                         <td class="sticky-latelop fw-semibold"><?= $lateLop > 0 ? rtrim(rtrim(number_format($lateLop, 1), '0'), '.') : '0' ?></td>
                         <td class="sticky-leavelop fw-semibold"><?= $leaveAbsLop > 0 ? rtrim(rtrim(number_format($leaveAbsLop, 1), '0'), '.') : '0' ?></td>
-                        <td class="sticky-tlop fw-semibold <?= $totalLopAll > 0 ? 'text-danger' : '' ?>"><?= $totalLopAll > 0 ? rtrim(rtrim(number_format($totalLopAll, 1), '0'), '.') : '0' ?></td>
+                        <td class="sticky-tlop fw-semibold <?= $totalLopAll > 0 ? 'text-danger' : '' ?>"<?= $hoursLop > 0 ? ' title="Includes ' . $hoursLop . ' day(s) for short working hours"' : '' ?>><?= $totalLopAll > 0 ? rtrim(rtrim(number_format($totalLopAll, 1), '0'), '.') : '0' ?><?php if ($hoursLop > 0): ?><div class="text-muted fw-normal" style="font-size:.65rem;line-height:1.1">incl. <?= rtrim(rtrim(number_format($hoursLop, 1), '0'), '.') ?> short hrs</div><?php endif; ?></td>
                         <td class="sticky-clapplied fw-semibold"><?= $clApplied > 0 ? rtrim(rtrim(number_format($clApplied, 1), '0'), '.') : '0' ?></td>
                         <td class="sticky-clbackup fw-semibold"><?= $clBackup > 0 ? rtrim(rtrim(number_format($clBackup, 1), '0'), '.') : '0' ?></td>
                     </tr>

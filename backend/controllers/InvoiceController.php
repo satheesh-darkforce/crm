@@ -1162,6 +1162,7 @@ class InvoiceController extends Controller
             throw $e;
         }
 
+        \backend\components\SalesFlow::onInvoiceConfirmed($invoice);
         Yii::$app->session->setFlash('success', 'Invoice saved: ' . $invoice->invoice_no);
         // Redirect to the tax-invoice listing with a download_id flag so the listing
         // page auto-fires the PDF download in an iframe (mirrors the proforma flow).

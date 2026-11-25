@@ -13,7 +13,7 @@ use yii\helpers\Url;
 $this->title = 'Receipts — ' . ($invoice->invoice_no ?: '#' . $invoice->id);
 
 $cur       = (string)($invoice->currency !== '' ? $invoice->currency : '₹');
-$fmt       = fn($v) => Html::encode($cur) . ' ' . number_format((float)$v, 2);
+$fmt       = fn($v) => (!preg_match('/^[A-Z]{3}$/', $cur) || $cur === 'INR') ? \backend\components\Money::inr($v) : Html::encode($cur) . ' ' . number_format((float)$v, 2);
 $balance   = $invoice->getBalanceAmount();
 $canAdd    = (int)$invoice->payment_status < Invoice::PAYMENT_STATUS_PAID && (int)$invoice->invoice_status === 1 && UserAccess::checkAccess('invoice/add-receipt');
 $canDelete = UserAccess::checkAccess('invoice/delete-receipt');

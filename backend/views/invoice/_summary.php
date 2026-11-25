@@ -9,7 +9,7 @@ use backend\models\Invoice;
 use yii\bootstrap5\Html;
 
 $cur     = (string)($invoice->currency !== '' ? $invoice->currency : '₹');
-$fmt     = fn($v) => Html::encode($cur) . ' ' . number_format((float)$v, 2);
+$fmt     = fn($v) => (!preg_match('/^[A-Z]{3}$/', $cur) || $cur === 'INR') ? \backend\components\Money::inr($v) : Html::encode($cur) . ' ' . number_format((float)$v, 2);
 $balance = $invoice->getBalanceAmount();
 $tone    = [Invoice::PAYMENT_STATUS_UNPAID => 'danger', Invoice::PAYMENT_STATUS_PARTIAL => 'warning', Invoice::PAYMENT_STATUS_PAID => 'success'][(int)$invoice->payment_status] ?? 'neutral';
 ?>

@@ -46,7 +46,7 @@ class SiteController extends BaseController
                         },
                     ],
                     [
-                        'actions' => ['logout', 'change-password'],
+                        'actions' => ['logout', 'change-password', 'search'], // search: each result group checks its own module access
                         'allow'   => true,
                         'roles'   => ['@'],
                     ],
@@ -81,6 +81,13 @@ class SiteController extends BaseController
     /**
      * Dashboard — mirrors the Yii1 admin/dashboard exactly.
      */
+    /** Top-bar search across leads, clients, quotations, invoices and products (JSON). */
+    public function actionSearch(): Response
+    {
+        $q = Yii::$app->request->get('q');
+        return $this->asJson(['groups' => \backend\components\GlobalSearch::run(is_string($q) ? $q : '')]);
+    }
+
     public function actionIndex(): string
     {
         /** @var User $user */
@@ -312,31 +319,35 @@ class SiteController extends BaseController
     public function actionChangePassword(): string|Response
     {
         /** @var User $user */
-        $user = Yii::$app->user->identity;
-        $error = null;
+        $user   = Yii::$app->user->identity;
+        $error  = null;
+        $forced = (int) $user->force_password_change === 1;
 
         if (Yii::$app->request->isPost) {
-            $post       = Yii::$app->request->post();
-            $current    = $post['current_password'] ?? '';
-            $newPass    = $post['new_password'] ?? '';
-            $confirm    = $post['confirm_password'] ?? '';
+            $post    = Yii::$app->request->post();
+            $str     = fn($k) => is_string($post[$k] ?? null) ? $post[$k] : '';
+            $current = $str('current_password');
+            $newPass = $str('new_password');
+            $confirm = $str('confirm_password');
 
             if (!$user->validatePassword($current)) {
-                $error = 'Current password is incorrect.';
-            } elseif (strlen($newPass) < 6) {
-                $error = 'New password must be at least 6 characters.';
+                $error = 'The current password is incorrect.';
+            } elseif ($problem = User::passwordProblem($newPass, $user->username)) {
+                $error = $problem;
+            } elseif ($newPass === $current) {
+                $error = 'Choose a password different from the current one.';
             } elseif ($newPass !== $confirm) {
-                $error = 'New password and confirmation do not match.';
+                $error = 'The new password and the confirmation do not match.';
             } else {
                 $user->setPassword($newPass);
-                $user->last_password_changed_date = date('Y-m-d H:i:s');
-                $user->save(false);
-                Yii::$app->session->setFlash('success', 'Password changed successfully.');
+                $user->force_password_change = 0;
+                $user->save(false, ['password', 'force_password_change', 'last_password_changed_date']);
+                Yii::$app->session->setFlash('success', 'Your password has been changed.');
                 return $this->redirect(['/site/index']);
             }
         }
 
-        return $this->render('change-password', ['error' => $error]);
+        return $this->render('change-password', ['error' => $error, 'forced' => $forced, 'username' => $user->username]);
     }
 
     /**

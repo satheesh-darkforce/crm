@@ -11,7 +11,7 @@ return [
     // Sidebar (see HIDDEN_MODULES.md). Only the groups listed here are shown, in this
     // order; every other group stays in views/layouts/main.php and its routes keep
     // working. To bring one back, add its key (e.g. 'projects', 'amc', 'vendors').
-    'sidebar.groups' => ['dashboard', 'clients', 'products', 'quotations', 'invoices', 'employees', 'hr', 'leads'],
+    'sidebar.groups' => ['dashboard', 'clients', 'products', 'quotations', 'invoices', 'employees', 'hr', 'leads', 'settings'],
     // The same groups under section labels (old Green Divine admin style); '' = no label.
     // When set, this decides the order — keep it in step with sidebar.groups.
     'sidebar.sections' => [
@@ -19,6 +19,7 @@ return [
         'Sales'     => ['leads', 'clients', 'quotations', 'invoices'],
         'Catalogue' => ['products'],
         'Team'      => ['employees', 'hr'],
+        'Settings'  => ['settings'],
     ],
 
     // Document number prefixes (PREFIX/26-27/001). GST invoice numbers must stay one
@@ -56,6 +57,7 @@ return [
         'developer/create-payslip',                                                                       // payroll
         'lead/lead-master', 'lead/upload-lead',                                                         // cold-prospect list (IT sales)
         'bank-detail/create',                                                                             // same as "Add account" on Payment Bank Details
+        'rfid-card/index',                                                                                // RFID cards (not used)
     ],
 
     // Green Divine mode: Leads, Quotations and Invoices show only what Green Divine

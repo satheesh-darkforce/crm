@@ -89,6 +89,55 @@ $name  = $user ? ($user->first_name ?? '') ?: $user->username : '';
         <?php endif; ?>
     </div>
 
+    <?php $identity = Yii::$app->user->identity; // $user here is the profile row, not the login ?>
+    <?php $setup = $identity && $identity->isAdmin() ? \backend\components\SetupCheck::issues() : []; ?>
+    <?php if ($setup): ?>
+    <!-- Finish setting up: things that make documents / email go out wrong (admins only) -->
+    <div class="card mb-3 border-warning-subtle" style="background:#fffbeb">
+        <div class="card-header d-flex justify-content-between align-items-center" style="background:transparent">
+            <span><i class="fas fa-screwdriver-wrench text-warning me-2"></i>Finish setting up <span class="ui-count ms-1"><?= count($setup) ?></span></span>
+            <span class="small text-muted">Only admins see this. It disappears as each item is done.</span>
+        </div>
+        <ul class="list-group list-group-flush">
+            <?php foreach ($setup as [$icon, $title, $detail, $url]): ?>
+            <li class="list-group-item d-flex align-items-center gap-3" style="background:transparent">
+                <span class="d-inline-flex align-items-center justify-content-center rounded-3 flex-shrink-0" style="width:36px;height:36px;background:#fef3c7;color:#b45309"><i class="fas <?= $icon ?>"></i></span>
+                <div class="flex-grow-1">
+                    <div class="fw-semibold"><?= Html::encode($title) ?></div>
+                    <div class="small text-muted"><?= Html::encode($detail) ?></div>
+                </div>
+                <?php if ($url): ?>
+                <?= Html::a('Fix <i class="fas fa-arrow-right ms-1"></i>', $url, ['class' => 'btn btn-sm btn-outline-warning text-nowrap', 'encode' => false]) ?>
+                <?php endif; ?>
+            </li>
+            <?php endforeach; ?>
+        </ul>
+    </div>
+    <?php endif; ?>
+
+    <?php $attention = \backend\components\SalesFlow::attention(8); ?>
+    <?php if ($attention): ?>
+    <!-- Needs attention: next actions across quotations, invoices and leads -->
+    <div class="card mb-3 gd-attention">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <span><i class="fas fa-bell text-warning me-2"></i>Needs attention <span class="ui-count ms-1"><?= count($attention) ?></span></span>
+            <span class="small text-muted d-none d-md-inline">Updated as quotes, invoices and follow-ups change</span>
+        </div>
+        <ul class="gd-list">
+            <?php foreach ($attention as [$icon, $tone, $title, $detail, $url, $label]): ?>
+            <li>
+                <span class="gd-av gd-tone-<?= Html::encode($tone) ?>"><i class="fas fa-<?= Html::encode($icon) ?>"></i></span>
+                <span class="gd-li-main">
+                    <?= Html::a(Html::encode($title), $url, ['class' => 'gd-li-title']) ?>
+                    <span class="gd-li-sub"><?= Html::encode($detail) ?></span>
+                </span>
+                <span class="gd-li-side"><?= Html::a(Html::encode($label) . ' <i class="fas fa-arrow-right ms-1"></i>', $url, ['class' => 'btn btn-outline-primary btn-sm', 'encode' => false]) ?></span>
+            </li>
+            <?php endforeach; ?>
+        </ul>
+    </div>
+    <?php endif; ?>
+
     <div class="row g-3">
         <?php if ($leads !== null): ?>
         <!-- Follow-ups due -->

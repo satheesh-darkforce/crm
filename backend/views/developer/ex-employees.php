@@ -1,7 +1,10 @@
 <?php
 /** @var \yii\web\View $this */
 /** @var \yii\data\ActiveDataProvider $dataProvider */
+/** @var array $tabCounts */
 
+use backend\controllers\DeveloperController;
+use common\components\UserAccess;
 use yii\bootstrap5\Html;
 use yii\helpers\Url;
 use yii\widgets\LinkPager;
@@ -11,53 +14,23 @@ $this->title = 'Ex-Employees';
 $models     = $dataProvider->getModels();
 $pagination = $dataProvider->getPagination();
 $total      = $dataProvider->getTotalCount();
+
+$canUpdate     = UserAccess::checkAccess('developer/update');
+$canReactivate = UserAccess::checkAccess('developer/reactivate');
 ?>
 
 <div class="ui-page ex-employees-index">
     <div class="ui-head">
         <div>
             <h1>Ex-Employees</h1>
-            <div class="ui-sub"><?= $total ?> record<?= $total != 1 ? 's' : '' ?></div>
+            <div class="ui-sub">People who have left — their history is kept and they can be reactivated.</div>
         </div>
         <div class="ui-actions">
-            <?= Html::a('<i class="fas fa-inbox"></i> Export', ['export-ex-employees'], ['class' => 'btn btn-danger btn-sm', 'encode' => false]) ?>
-            <?= Html::a('<i class="fas fa-arrow-left"></i> Active Employees', ['index'], ['class' => 'btn btn-outline-secondary btn-sm', 'encode' => false]) ?>
+            <?= Html::a('<i class="fas fa-file-excel me-1"></i>Export', ['export-ex-employees'], ['class' => 'btn btn-sm btn-outline-success', 'encode' => false, 'title' => 'Download ex-employees as Excel']) ?>
         </div>
     </div>
 
-    <!-- Filters -->
-    <div class="card border-0 shadow-sm mb-3">
-        <div class="card-body py-2 px-3">
-            <?php
-            $req = Yii::$app->request;
-            $hasFilter = $req->get('name') || $req->get('designation') || $req->get('email') || $req->get('mobile');
-            ?>
-            <form method="get" class="row g-2 align-items-center">
-                <div class="col-md-3">
-                    <input type="text" name="name" value="<?= Html::encode($req->get('name')) ?>"
-                           class="form-control form-control-sm" placeholder="Name…">
-                </div>
-                <div class="col-md-2">
-                    <input type="text" name="designation" value="<?= Html::encode($req->get('designation')) ?>"
-                           class="form-control form-control-sm" placeholder="Designation…">
-                </div>
-                <div class="col-md-2">
-                    <input type="text" name="email" value="<?= Html::encode($req->get('email')) ?>"
-                           class="form-control form-control-sm" placeholder="Email…">
-                </div>
-                <div class="col-md-2">
-                    <input type="text" name="mobile" value="<?= Html::encode($req->get('mobile')) ?>"
-                           class="form-control form-control-sm" placeholder="Phone…">
-                </div>
-                <div class="col-auto">
-                    <button class="btn btn-secondary btn-sm">Search</button>
-                    <?php if ($hasFilter): ?>
-                        <?= Html::a('Clear', ['ex-employees'], ['class' => 'btn btn-outline-secondary btn-sm']) ?>
-                    <?php endif; ?>
-                </div>
-            </form>
-        </div>
-    </div>
+    <?= $this->render('_list-filters', ['current' => 'ex', 'tabCounts' => $tabCounts]) ?>
 
     <!-- Table -->
     <div class="card border-0 shadow-sm">
@@ -105,14 +78,22 @@ $total      = $dataProvider->getTotalCount();
                             <?= $dev->dor ? date('d M Y', strtotime($dev->dor)) : '—' ?>
                         </td>
                         <td class="text-end">
-                            <?= Html::a('<i class="fas fa-eye"></i>', ['view', 'id' => $dev->id], [
-                                'class' => 'btn btn-outline-secondary act-btn', 'encode' => false,
-                                'title' => 'View',
-                            ]) ?>
-                            <?= Html::a('<i class="fas fa-pen"></i>', ['update', 'id' => $dev->id], [
-                                'class' => 'btn btn-outline-warning act-btn', 'encode' => false,
-                                'title' => 'Edit',
-                            ]) ?>
+                            <div class="dropdown">
+                                <button class="btn btn-sm btn-light border act-btn" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Actions">&#8942;</button>
+                                <ul class="dropdown-menu dropdown-menu-end">
+                                    <li><?= Html::a('<i class="fas fa-eye me-2"></i>View', ['view', 'id' => $dev->id], ['class' => 'dropdown-item', 'encode' => false]) ?></li>
+                                    <?php if ($canUpdate): ?>
+                                    <li><?= Html::a('<i class="fas fa-pen me-2"></i>Edit', ['update', 'id' => $dev->id], ['class' => 'dropdown-item', 'encode' => false]) ?></li>
+                                    <?php endif; ?>
+                                    <?php if ($canReactivate): ?>
+                                    <li><hr class="dropdown-divider"></li>
+                                    <li><button type="button" class="dropdown-item text-success" data-bs-toggle="modal" data-bs-target="#reactivateModal"
+                                        data-id="<?= $dev->id ?>" data-name="<?= Html::encode($dev->developer_name) ?>"
+                                        data-username="<?= Html::encode($dev->user->username ?? '') ?>"
+                                        data-needs-login="<?= !$dev->user || DeveloperController::isRetiredUsername($dev->user->username) ? '1' : '0' ?>"><i class="fas fa-user-check me-2"></i>Reactivate</button></li>
+                                    <?php endif; ?>
+                                </ul>
+                            </div>
                         </td>
                     </tr>
                     <?php endforeach; ?>
@@ -129,3 +110,7 @@ $total      = $dataProvider->getTotalCount();
         <?php endif; ?>
     </div>
 </div>
+
+<?php if ($canReactivate): ?>
+<?= $this->render('_status-modals', ['return' => 'index']) ?>
+<?php endif; ?>

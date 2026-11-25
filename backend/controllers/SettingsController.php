@@ -6,7 +6,9 @@ use backend\models\Developer;
 use backend\models\MasterSetting;
 use common\components\UserAccess;
 use Yii;
+use backend\components\Settings;
 use yii\web\Response;
+use yii\web\UploadedFile;
 
 class SettingsController extends Controller
 {
@@ -238,5 +240,157 @@ class SettingsController extends Controller
                 'po/index'             => 'PO Listing',
             ],
         ];
+    }
+
+    // ─── Company Settings: company profile, logo, SMTP ───────────────────────
+
+    /** Plain fields on the Company Settings screen (logo/letterhead and the app password are handled separately). */
+    private const COMPANY_TEXT = ['company.name', 'company.legalName', 'company.tagline', 'company.address', 'company.city',
+        'company.state', 'company.stateCode', 'company.phone', 'company.email', 'company.website', 'company.gstin', 'company.pan'];
+    private const SMTP_TEXT    = ['smtp.host', 'smtp.port', 'smtp.encryption', 'smtp.username', 'smtp.fromEmail', 'smtp.fromName'];
+
+    public function actionCompany(): string|Response
+    {
+        $errors = [];
+        if (Yii::$app->request->isPost) {
+            $post   = (array)Yii::$app->request->post('S', []);
+            $values = [];
+            foreach (array_merge(self::COMPANY_TEXT, self::SMTP_TEXT) as $key) {
+                $values[$key] = trim((string)($post[str_replace('.', '_', $key)] ?? ''));
+            }
+            $values['company.gstin'] = strtoupper(str_replace(' ', '', $values['company.gstin']));
+            $values['company.pan']   = strtoupper(str_replace(' ', '', $values['company.pan']));
+            $errors = $this->validateCompany($values);
+
+            // App password: blank = keep the saved one; "remove" clears it.
+            if (!empty($post['smtp_password_clear'])) {
+                $values['smtp.password'] = '';
+            } elseif (($pw = (string)($post['smtp_password'] ?? '')) !== '') {
+                $values['smtp.password'] = str_replace(' ', '', $pw);   // Google shows app passwords in groups of 4
+            }
+
+            foreach (['logo' => 'company.logo', 'letterhead' => 'company.letterhead'] as $input => $key) {
+                $file = UploadedFile::getInstanceByName($input);
+                if ($file) {
+                    $path = $this->saveCompanyImage($file, $input, $errors);
+                    if ($path) { $values[$key] = $path; }
+                }
+            }
+
+            if (!$errors) {
+                // Empty fields fall back to params.php, so store them as "not set".
+                Settings::set(array_map(fn($v) => $v === '' ? null : $v, $values));
+                Yii::$app->session->setFlash('success', 'Company settings saved. Invoices, quotations, the login page and email now use them.');
+                return $this->redirect(['company', 'tab' => Yii::$app->request->post('tab', 'company')]);
+            }
+        }
+
+        return $this->render('company', [
+            'errors' => $errors,
+            'tab'    => (string)Yii::$app->request->get('tab', Yii::$app->request->post('tab', 'company')),
+            'post'   => Yii::$app->request->isPost ? (array)Yii::$app->request->post('S', []) : null,
+        ]);
+    }
+
+    /** Sends a test email with the saved SMTP settings and reports exactly what happened. */
+    public function actionTestEmail(): Response
+    {
+        if (!Yii::$app->request->isPost) {
+            return $this->redirect(['company', 'tab' => 'email']);
+        }
+        $to = trim((string)Yii::$app->request->post('to', ''));
+        if (!filter_var($to, FILTER_VALIDATE_EMAIL)) {
+            Yii::$app->session->setFlash('error', 'Enter a valid email address to send the test to.');
+            return $this->redirect(['company', 'tab' => 'email']);
+        }
+        if (Settings::get('smtp.host') === null) {
+            Yii::$app->session->setFlash('error', 'Save the SMTP server details first, then send a test.');
+            return $this->redirect(['company', 'tab' => 'email']);
+        }
+        try {
+            $message = Yii::$app->mailer->compose()
+                ->setFrom([Yii::$app->params['senderEmail'] => Yii::$app->params['senderName']])
+                ->setTo($to)
+                ->setSubject('Test email from ' . (Yii::$app->params['app.name'] ?? 'CRM'))
+                ->setHtmlBody('<p>Your email settings work. Emails from the CRM will be sent from <b>'
+                    . \yii\helpers\Html::encode(Yii::$app->params['senderEmail']) . '</b>.</p>');
+            // Straight through the transport: Mailer::send() hides the reason and only
+            // returns false, but here the admin needs to know what went wrong.
+            Yii::$app->mailer->getTransport()->send($message->getSymfonyEmail());
+            Yii::$app->session->setFlash('success', 'Test email sent to ' . $to . '. Check the inbox (and the spam folder).');
+        } catch (\Throwable $e) {
+            Yii::error('SMTP test failed: ' . $e->getMessage(), __METHOD__);
+            Yii::$app->session->setFlash('error', 'Could not send: ' . $this->explainSmtpError($e->getMessage()));
+        }
+        return $this->redirect(['company', 'tab' => 'email']);
+    }
+
+    private function validateCompany(array $v): array
+    {
+        $e = [];
+        if ($v['company.name'] === '') { $e[] = 'Company name is required.'; }
+        if ($v['company.gstin'] !== '' && !preg_match('/^\d{2}[A-Z]{5}\d{4}[A-Z][A-Z0-9]Z[A-Z0-9]$/', $v['company.gstin'])) {
+            $e[] = 'GSTIN should be 15 characters, e.g. 29ABCDE1234F1Z5.';
+        }
+        if ($v['company.pan'] !== '' && !preg_match('/^[A-Z]{5}\d{4}[A-Z]$/', $v['company.pan'])) {
+            $e[] = 'PAN should be 10 characters, e.g. ABCDE1234F.';
+        }
+        if ($v['company.stateCode'] !== '' && !preg_match('/^\d{2}$/', $v['company.stateCode'])) {
+            $e[] = 'State code is 2 digits (Karnataka = 29).';
+        }
+        if ($v['company.gstin'] !== '' && $v['company.stateCode'] !== '' && substr($v['company.gstin'], 0, 2) !== $v['company.stateCode']) {
+            $e[] = 'The GSTIN starts with ' . substr($v['company.gstin'], 0, 2) . ' but the state code is ' . $v['company.stateCode'] . ' — they should match.';
+        }
+        foreach (['company.email' => 'Company email', 'smtp.fromEmail' => 'From email'] as $k => $label) {
+            if ($v[$k] !== '' && !filter_var($v[$k], FILTER_VALIDATE_EMAIL)) { $e[] = $label . ' is not a valid email address.'; }
+        }
+        if ($v['smtp.host'] !== '') {
+            if (!preg_match('/^[A-Za-z0-9.-]+$/', $v['smtp.host'])) { $e[] = 'SMTP server should be a host name like smtp.gmail.com.'; }
+            if (!ctype_digit($v['smtp.port']) || (int)$v['smtp.port'] < 1 || (int)$v['smtp.port'] > 65535) { $e[] = 'SMTP port should be a number (587 or 465).'; }
+            if (!in_array($v['smtp.encryption'], ['tls', 'ssl'], true)) { $e[] = 'Choose TLS or SSL for the SMTP connection.'; }
+            if ($v['smtp.username'] === '') { $e[] = 'SMTP username (usually the full email address) is required.'; }
+        }
+        return $e;
+    }
+
+    /** Saves a logo / letterhead upload under web/uploads/company; returns the web-relative path. */
+    private function saveCompanyImage(UploadedFile $file, string $name, array &$errors): ?string
+    {
+        $ext = strtolower($file->extension);
+        if (!in_array($ext, ['png', 'jpg', 'jpeg'], true)) {
+            $errors[] = ucfirst($name) . ' must be a PNG or JPG image (they print reliably in PDFs).';
+            return null;
+        }
+        if ($file->size > 2 * 1024 * 1024) {
+            $errors[] = ucfirst($name) . ' must be 2 MB or smaller.';
+            return null;
+        }
+        if (@getimagesize($file->tempName) === false) {
+            $errors[] = ucfirst($name) . ' does not look like a valid image.';
+            return null;
+        }
+        $dir = Yii::getAlias('@webroot/uploads/company');
+        if (!is_dir($dir)) { mkdir($dir, 0775, true); }
+        $fileName = $name . '-' . date('YmdHis') . '.' . ($ext === 'jpeg' ? 'jpg' : $ext);
+        if (!$file->saveAs($dir . '/' . $fileName)) {
+            $errors[] = 'Could not save the ' . $name . '. Please try again.';
+            return null;
+        }
+        return 'uploads/company/' . $fileName;
+    }
+
+    /** Turns common SMTP errors into plain advice. */
+    private function explainSmtpError(string $msg): string
+    {
+        $m = strtolower($msg);
+        return match (true) {
+            str_contains($m, '535') || str_contains($m, 'username and password not accepted') || str_contains($m, 'authentication')
+                => 'the server rejected the username or app password. For Gmail, use a 16-letter App Password, not your normal password.',
+            str_contains($m, 'connection could not be established') || str_contains($m, 'timed out') || str_contains($m, 'refused')
+                => 'could not reach the mail server. Check the server name and port (587 with TLS, or 465 with SSL).',
+            str_contains($m, 'certificate') || str_contains($m, 'ssl')
+                => 'the secure connection failed. Try port 587 with TLS.',
+            default => $msg,
+        };
     }
 }

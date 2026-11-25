@@ -29,6 +29,8 @@ $quoteForBadges  = [1 => 'bg-primary', 2 => 'bg-info text-dark', 3 => 'bg-succes
 $statusOptions   = [1 => 'Active', 2 => 'Cancelled', 3 => 'Completed'];
 $totalCount      = $dataProvider->getTotalCount();
 $simple          = \backend\components\Crm::simple(); // Green Divine: quote status + amount, no IT / IOT, revisions or PO completion
+
+$quotedByNames = \backend\models\User::displayNames(array_map(fn($m) => (int)$m->quoted_by, $dataProvider->getModels()));
 ?>
 <style>
 .list-table th{font-size:.78rem;text-transform:uppercase;letter-spacing:.04em;color:#6c757d;font-weight:600;border-bottom:2px solid #dee2e6;white-space:nowrap}
@@ -263,7 +265,8 @@ $isActiveTab = static function ($key) use ($currentStatus) {
             ],
             [
                 'label' => 'Quoted By',
-                'value' => fn($m) => $userOptions[$m->quoted_by] ?? '-',
+                // Any user who quoted (admins too), not just the employees in the filter list.
+                'value' => fn($m) => $quotedByNames[(int)$m->quoted_by] ?? '-',
             ],
             [
                 'class' => 'yii\grid\ActionColumn',

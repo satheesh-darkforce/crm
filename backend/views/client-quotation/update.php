@@ -33,5 +33,7 @@ $this->title = 'Update Quotation';
     'clientOptions' => $clientOptions,
     'userOptions' => $userOptions,
     'showFile' => false,
+    'lines' => $lines ?? [],
+    'lineErrors' => $lineErrors ?? [],
 ]) ?>
 </div>

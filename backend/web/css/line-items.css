@@ -1,60 +1,132 @@
 /* ═══════════════════════════════════════════════════════════════════════
    Line-item editor (quotations, invoices) — views/_ui/_line_items.php.
-   A grid that becomes stacked cards on phones. Loaded by LineItemsAsset.
+   Each item is two lines on wide editors (fields, then description); below
+   ~1000px of editor width it becomes stacked cards. The switch follows the
+   editor's own width (container query), so an open sidebar can't crush it.
+   Loaded by LineItemsAsset.
    ═══════════════════════════════════════════════════════════════════════ */
 
-.li-editor { --li-cols: 26px minmax(190px, 3fr) 88px 168px 118px 62px 78px 112px 32px; }
+.li-editor {
+    container-type: inline-size;
+    width: 100%;   /* a size container has no content width — never let it shrink-wrap to 0 */
+    --li-cols: 26px minmax(240px, 1fr) 84px 116px 116px 72px 100px 118px 32px;
+}
 .li-editor .li-head,
-.li-editor .li-row { display: grid; grid-template-columns: var(--li-cols); gap: .45rem; align-items: start; }
+.li-editor .li-row { display: grid; grid-template-columns: var(--li-cols); column-gap: .5rem; align-items: center; }
+
 .li-editor .li-head {
-    font-size: .7rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--app-text-muted);
-    padding: 0 .5rem .35rem; border-bottom: 1px solid var(--app-border);
+    font-size: .7rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--app-text-muted);
+    padding: 0 .75rem .5rem;
 }
 .li-editor .li-head > div:nth-child(8) { text-align: right; }
-.li-editor .li-row { padding: .55rem .5rem; border-bottom: 1px solid var(--app-border-soft, #eef2f6); }
-.li-editor .li-row:hover { background: #fafbfc; }
-.li-editor .li-label { display: none; font-size: .68rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--app-text-muted); margin-bottom: .15rem; }
-.li-editor .li-item .li-label.mt-1 { display: none; }
-.li-editor .li-item .js-li-desc { margin-top: .3rem; }
-.li-editor .li-num { padding-top: .35rem; color: var(--app-text-muted); font-size: .8rem; }
-.li-editor .li-amount { text-align: right; padding-top: .3rem; }
-.li-editor .li-qty .js-li-unit { flex: 0 0 88px; max-width: 88px; padding-right: 1.6rem; }
-.li-editor .li-qty .js-li-qty { min-width: 0; }
-.li-editor .li-price .input-group-text { padding-left: .45rem; padding-right: .45rem; }
-.li-editor .li-footer { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; flex-wrap: wrap; padding: .75rem .5rem 0; }
-.li-editor .li-totals { min-width: 280px; font-size: .86rem; }
-.li-editor .li-totals th { font-weight: 500; color: var(--app-text-muted); padding: .15rem 1rem .15rem 0; }
-.li-editor .li-totals td { text-align: right; padding: .15rem 0; }
-.li-editor .li-totals .li-grand th, .li-editor .li-totals .li-grand td {
-    font-size: 1.05rem; font-weight: 700; color: var(--app-text-strong); border-top: 1px solid var(--app-border); padding-top: .4rem;
+
+.li-editor .li-body { display: flex; flex-direction: column; gap: .5rem; }
+.li-editor .li-row {
+    row-gap: .45rem; padding: .7rem .75rem;
+    background: #fff; border: 1px solid var(--app-border); border-radius: 10px;
+    transition: border-color .15s ease, box-shadow .15s ease;
 }
+.li-editor .li-row:hover { border-color: #cbd5e1; }
+.li-editor .li-row:focus-within { border-color: var(--app-accent); box-shadow: 0 0 0 3px var(--app-accent-soft, rgba(115,102,255,.12)); }
+
+/* Second line: description under product → price, HSN/SAC under disc + GST */
+.li-editor .li-desc { grid-column: 2 / 6; grid-row: 2; }
+.li-editor .li-hsn  { grid-column: 6 / 8; grid-row: 2; }
+.li-editor .li-hsn input { background: #f8fafc; border-style: dashed; font-size: .8rem; }
+.li-editor .li-hsn input:focus { background: #fff; border-style: solid; }
+.li-editor .li-desc input { background: #f8fafc; border-style: dashed; font-size: .82rem; color: var(--app-text); }
+.li-editor .li-desc input:focus { background: #fff; border-style: solid; }
+
+.li-editor .li-label { display: none; font-size: .68rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--app-text-muted); margin-bottom: .2rem; }
+
+.li-editor .li-num { align-self: start; padding-top: .4rem; }
+.li-editor .li-index {
+    display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 6px;
+    background: var(--app-accent-soft, #efedff); color: var(--app-accent, #7366ff); font-size: .72rem; font-weight: 700;
+}
+.li-editor .num { text-align: right; font-variant-numeric: tabular-nums; }
+
+.li-editor .li-money { position: relative; }
+.li-editor .li-money span { position: absolute; left: .55rem; top: 50%; transform: translateY(-50%); color: var(--app-text-muted); font-size: .8rem; pointer-events: none; }
+.li-editor .li-money input { padding-left: 1.35rem; }
+
+.li-editor .li-amount { text-align: right; line-height: 1.2; }
+.li-editor .li-amount-v { font-weight: 700; color: var(--app-text-strong); font-size: .92rem; }
+.li-editor .li-amount-sub { font-size: .7rem; color: var(--app-text-muted); margin-top: .15rem; white-space: nowrap; }
+
+.li-editor .li-remove { text-align: right; }
+.li-editor .li-x {
+    width: 30px; height: 30px; border: 0; border-radius: 8px; background: transparent; color: #94a3b8;
+    display: inline-flex; align-items: center; justify-content: center; font-size: .8rem;
+}
+.li-editor .li-x:hover, .li-editor .li-x:focus-visible { background: #fee2e2; color: #dc2626; outline: none; }
+
+/* Select2 inside the grid cells — slimmer padding so "Sq.ft" / "18%" are not cut off */
+.li-editor .select2-container { width: 100% !important; }
+.li-editor .li-item .select2-selection__rendered { padding-right: 1.9rem !important; }   /* room for ▾ */
+.li-editor .li-unit .select2-selection--single,
+.li-editor .li-gst .select2-selection--single { padding-left: .55rem !important; padding-right: 1.5rem !important; }
+.li-editor .li-unit .select2-selection__rendered,
+.li-editor .li-gst .select2-selection__rendered { padding-left: 0 !important; padding-right: 0 !important; text-overflow: clip; }
+.li-editor .li-unit .select2-selection__arrow,
+.li-editor .li-gst .select2-selection__arrow { right: .3rem !important; width: 1.1rem !important; }
+
+/* Footer: add button + totals panel */
+.li-editor .li-footer { display: flex; justify-content: space-between; align-items: flex-start; gap: 1.25rem; flex-wrap: wrap; padding-top: .9rem; }
+.li-editor .li-add-wrap { max-width: 420px; }
+.li-editor .li-add {
+    display: inline-flex; align-items: center; gap: .45rem; padding: .5rem .95rem; border-radius: 8px;
+    border: 1px dashed var(--app-accent, #7366ff); background: var(--app-accent-soft, #efedff); color: var(--app-accent-hover, #5d4ff0);
+    font-size: .85rem; font-weight: 600;
+}
+.li-editor .li-add:hover { background: var(--app-accent, #7366ff); color: #fff; border-style: solid; }
+.li-editor kbd { font-size: .7rem; padding: .05rem .3rem; }
+
+.li-editor .li-totals {
+    min-width: 300px; font-size: .86rem; border-collapse: separate; border-spacing: 0;
+    background: #f8fafc; border: 1px solid var(--app-border); border-radius: 10px; overflow: hidden;
+}
+.li-editor .li-totals th { font-weight: 500; color: var(--app-text-muted); padding: .35rem 1rem; }
+.li-editor .li-totals td { text-align: right; padding: .35rem 1rem; font-variant-numeric: tabular-nums; color: var(--app-text-strong); }
+.li-editor .li-totals tr:first-child th, .li-editor .li-totals tr:first-child td { padding-top: .7rem; }
+.li-editor .li-totals .li-grand th, .li-editor .li-totals .li-grand td {
+    font-size: 1.1rem; font-weight: 700; color: var(--app-text-strong);
+    background: #fff; border-top: 1px solid var(--app-border); padding: .65rem 1rem;
+}
+.li-editor .li-totals .li-grand td { color: var(--app-accent-hover, #5d4ff0); }
 input.li-auto { background: var(--ui-neutral-bg, #f1f5f9); }
 
 /* Product picker options */
 .li-opt-name { font-weight: 600; }
 .li-opt-meta { font-size: .76rem; color: #64748b; }
 
-@media (max-width: 1199.98px) {
+/* Narrow editor → stacked cards */
+@container (max-width: 1000px) {
     .li-editor .li-head { display: none; }
-    .li-editor .li-row {
-        grid-template-columns: repeat(6, 1fr); row-gap: .5rem;
-        border: 1px solid var(--app-border); border-radius: var(--app-radius, 10px); margin-bottom: .6rem; background: #fff;
-    }
+    .li-editor .li-row { grid-template-columns: repeat(6, minmax(0, 1fr)); grid-auto-flow: row dense; align-items: end; row-gap: .6rem; }
     .li-editor .li-label { display: block; }
-    .li-editor .li-item .li-label.mt-1 { display: block; }
-    .li-editor .li-num { grid-column: 1 / 6; padding: 0; font-weight: 700; color: var(--app-text-strong); }
-    .li-editor .li-num::before { content: "Item "; }
-    .li-editor .li-remove { grid-column: 6; grid-row: 1; text-align: right; }
-    .li-editor .li-item { grid-column: 1 / -1; }
-    .li-editor .li-hsn { grid-column: 1 / 3; }
-    .li-editor .li-qty { grid-column: 3 / 7; }
+    .li-editor .li-num { grid-column: 1 / 6; grid-row: 1; padding: 0; align-self: center; }
+    .li-editor .li-num::after { content: "Item"; margin-left: .45rem; font-size: .78rem; font-weight: 700; color: var(--app-text-strong); }
+    .li-editor .li-remove { grid-column: 6; grid-row: 1; }
+    .li-editor .li-item { grid-column: 1 / -1; grid-row: 2; }
+    .li-editor .li-desc { grid-column: 1 / 5; grid-row: 3; }
+    .li-editor .li-hsn { grid-column: 5 / 7; grid-row: 3; }
+    .li-editor .li-qty { grid-column: 1 / 3; }
+    .li-editor .li-unit { grid-column: 3 / 5; }
+    .li-editor .li-disc { grid-column: 5 / 7; }
     .li-editor .li-price { grid-column: 1 / 4; }
-    .li-editor .li-disc { grid-column: 4 / 5; }
-    .li-editor .li-gst { grid-column: 5 / 7; }
-    .li-editor .li-amount { grid-column: 1 / -1; text-align: left; display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; padding-top: 0; }
+    .li-editor .li-gst { grid-column: 4 / 7; }
+    .li-editor .li-amount {
+        grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: baseline; gap: .5rem;
+        border-top: 1px dashed var(--app-border); padding-top: .55rem; text-align: left;
+    }
     .li-editor .li-amount .li-label { margin: 0; }
-    .li-editor .li-qty .js-li-unit { max-width: none; }
+    .li-editor .li-amount-sub { margin: 0 0 0 auto; }
 }
-@media (max-width: 575.98px) {
+@container (max-width: 480px) {
+    .li-editor .li-desc, .li-editor .li-hsn { grid-column: 1 / -1; grid-row: auto; }
+    .li-editor .li-qty, .li-editor .li-price { grid-column: 1 / 4; }
+    .li-editor .li-unit, .li-editor .li-gst { grid-column: 4 / 7; }
+    .li-editor .li-disc { grid-column: 1 / -1; }
     .li-editor .li-totals { min-width: 100%; }
 }

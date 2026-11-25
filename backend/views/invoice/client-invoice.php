@@ -16,7 +16,7 @@ $offset     = $pagination ? $pagination->getOffset() : 0;
 $tone       = [Invoice::PAYMENT_STATUS_UNPAID => 'danger', Invoice::PAYMENT_STATUS_PARTIAL => 'warning', Invoice::PAYMENT_STATUS_PAID => 'success'];
 $canView    = UserAccess::checkAccess('invoice/view');
 $canPdf     = UserAccess::checkAccess('invoice/download-pdf');
-$fmt        = fn(Invoice $i, $v) => Html::encode($i->currency ?: '₹') . ' ' . number_format((float)$v, 2);
+$fmt        = fn(Invoice $i, $v) => preg_match('/^[A-Z]{3}$/', (string)$i->currency) && $i->currency !== 'INR' ? Html::encode($i->currency) . ' ' . number_format((float)$v, 2) : \backend\components\Money::inr($v);
 $due        = 0.0;
 foreach ($rows as $r) {
     $due += $r->getBalanceAmount();
@@ -29,7 +29,7 @@ foreach ($rows as $r) {
             <div class="ui-sub"><?= Html::encode($client->company_name ?: $client->client_name) ?> · <?= number_format($total) ?> invoice<?= $total == 1 ? '' : 's' ?></div>
         </div>
         <?php if ($rows): ?>
-            <div class="ui-actions"><span class="ui-total">Due on this page <strong><?= number_format($due, 2) ?></strong></span></div>
+            <div class="ui-actions"><span class="ui-total">Due on this page <strong><?= \backend\components\Money::inr($due) ?></strong></span></div>
         <?php endif; ?>
     </div>
 

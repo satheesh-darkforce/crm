@@ -23,10 +23,6 @@ $isUpdate = $isUpdate ?? false;
 
 <p class="text-muted small mb-2">Fields with <span class="text-danger">*</span> are required.</p>
 
-<div class="alert alert-info py-2 mb-3">
-    <strong>NOTE:</strong>
-    <?= $isUpdate ? 'Ledger name will be updated if <strong>Employee Name</strong> changes.' : 'A Ledger will be Created in the name of <strong>Employee Name</strong>.' ?>
-</div>
 
 <div class="card border-0 shadow-sm mb-3">
     <div class="card-body">
@@ -64,43 +60,93 @@ $isUpdate = $isUpdate ?? false;
                 <?= $form->field($developer, 'qualification')->textInput(['class' => 'form-control form-control-sm', 'maxlength' => 255, 'placeholder' => 'e.g. B.E. Computer Science']) ?>
             </div>
 
-            <!-- Row 3: Username, Password, Repeat Password (create only) -->
-            <?php if (!$isUpdate): ?>
-            <div class="col-md-3">
-                <label class="form-label">User Name <span class="text-danger">*</span></label>
-                <input type="text" name="username"
-                       value="<?= Html::encode(Yii::$app->request->post('username', '')) ?>"
-                       placeholder="Login username"
-                       class="form-control form-control-sm" required maxlength="50" autocomplete="off">
+            <!-- Login account: the username + password this employee signs in with -->
+            <?php
+            $hasLogin   = $user && !$user->isNewRecord;
+            $postedUser = Yii::$app->request->post('username');
+            $loginName  = is_string($postedUser) ? $postedUser : ($hasLogin ? $user->username : '');
+            $forceNext  = Yii::$app->request->isPost ? !empty(Yii::$app->request->post('force_change')) : true;
+            ?>
+            <div class="col-12">
+                <div class="gd-account">
+                    <div class="gd-account-head">
+                        <span><i class="fas fa-key me-2"></i>Login account</span>
+                        <small class="text-muted">
+                            <?php if (!$isUpdate): ?>The employee signs in with this username and password.
+                            <?php elseif ($hasLogin): ?>Change the username, or type a new password (leave blank to keep the current one).
+                            <?php else: ?><span class="text-warning-emphasis">No login yet</span> — enter a username and password to let this employee sign in.<?php endif; ?>
+                        </small>
+                    </div>
+                    <div class="row g-3">
+                        <div class="col-md-4">
+                            <label class="form-label" for="dev-username">Username <?= !$isUpdate || $hasLogin ? '<span class="text-danger">*</span>' : '' ?></label>
+                            <input type="text" name="username" id="dev-username" value="<?= Html::encode($loginName) ?>"
+                                   placeholder="e.g. arjun.rao" class="form-control form-control-sm"
+                                   <?= !$isUpdate || $hasLogin ? 'required' : '' ?> maxlength="50" autocomplete="off" autocapitalize="none" spellcheck="false"
+                                   pattern="[A-Za-z0-9][A-Za-z0-9._@\-]{2,49}" title="3–50 characters: letters, numbers, dot, dash, underscore or @ (no spaces)">
+                            <div class="form-text">Letters, numbers, dot, dash, underscore or @ — no spaces.</div>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label" for="dev-password"><?= $isUpdate ? 'New password' : 'Password <span class="text-danger">*</span>' ?></label>
+                            <div class="input-group input-group-sm">
+                                <input type="password" name="password" id="dev-password" class="form-control form-control-sm"
+                                       placeholder="<?= $isUpdate ? 'Leave blank to keep current' : 'At least 8 characters' ?>"
+                                       <?= $isUpdate ? '' : 'required' ?> minlength="<?= \backend\models\User::PASSWORD_MIN ?>" autocomplete="new-password">
+                                <button type="button" class="btn btn-outline-secondary js-pwd-toggle" data-target="#dev-password" title="Show / hide" aria-label="Show password"><i class="fas fa-eye"></i></button>
+                                <button type="button" class="btn btn-outline-secondary js-pwd-generate" title="Generate a password" aria-label="Generate a password"><i class="fas fa-wand-magic-sparkles"></i></button>
+                            </div>
+                            <div class="form-text">At least <?= \backend\models\User::PASSWORD_MIN ?> characters with a letter and a number.</div>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label" for="dev-repeatpassword"><?= $isUpdate ? 'Repeat new password' : 'Repeat password <span class="text-danger">*</span>' ?></label>
+                            <input type="password" name="repeatpassword" id="dev-repeatpassword" class="form-control form-control-sm"
+                                   placeholder="Re-enter the password" <?= $isUpdate ? '' : 'required' ?> autocomplete="new-password">
+                        </div>
+                        <div class="col-12">
+                            <div class="form-check">
+                                <input type="hidden" name="force_change" value="0">
+                                <input class="form-check-input" type="checkbox" name="force_change" value="1" id="dev-force-change" <?= $forceNext ? 'checked' : '' ?>>
+                                <label class="form-check-label" for="dev-force-change">Ask the employee to choose their own password at the next login</label>
+                            </div>
+                        </div>
+                        <?php if (!$isUpdate):
+                            $presetChoice = (string)Yii::$app->request->post('access_preset', ''); ?>
+                        <div class="col-12">
+                            <label class="form-label mb-1">Role &amp; access</label>
+                            <div class="form-text mt-0 mb-2">What they can open after signing in. It follows the department you pick below — change it here, or fine-tune later under Access Permissions.</div>
+                            <div class="d-flex flex-wrap gap-2" role="radiogroup" aria-label="Role and access">
+                                <?php foreach (Developer::ACCESS_PRESETS as $key => $preset): ?>
+                                <label class="btn btn-sm btn-outline-primary text-start" style="max-width:260px" title="<?= Html::encode($preset['hint']) ?>">
+                                    <input type="radio" class="form-check-input me-1 js-access-preset" name="access_preset" value="<?= $key ?>" <?= $presetChoice === $key ? 'checked' : '' ?>>
+                                    <strong><?= Html::encode($preset['label']) ?></strong>
+                                    <span class="d-block small opacity-75 fw-normal"><?= Html::encode($preset['hint']) ?></span>
+                                </label>
+                                <?php endforeach; ?>
+                                <label class="btn btn-sm btn-outline-secondary text-start" style="max-width:220px">
+                                    <input type="radio" class="form-check-input me-1 js-access-preset" name="access_preset" value="" <?= $presetChoice === '' ? 'checked' : '' ?>>
+                                    <strong>Decide later</strong>
+                                    <span class="d-block small opacity-75 fw-normal">Only their own attendance, leave and holidays</span>
+                                </label>
+                            </div>
+                        </div>
+                        <?php
+                        $deptPresets = \yii\helpers\Json::htmlEncode(array_combine(array_keys(Developer::$departments), array_map(fn($d) => Developer::presetForDepartment($d) ?? '', array_keys(Developer::$departments))));
+                        $this->registerJs(<<<JS
+(function ($) {
+    var touched = false, map = {$deptPresets};
+    $('.js-access-preset').on('change', function () { touched = true; });
+    // Follow the department until the user picks a role themselves.
+    $('#developer-department').on('change', function () {
+        if (touched) { return; }
+        var key = map[$(this).val()] || '';
+        $('.js-access-preset[value="' + key + '"]').prop('checked', true);
+    });
+})(jQuery);
+JS);
+                        endif; ?>
+                    </div>
+                </div>
             </div>
-            <div class="col-md-3">
-                <label class="form-label">Password <span class="text-danger">*</span></label>
-                <input type="password" name="password" id="dev-password"
-                       placeholder="At least 6 characters"
-                       class="form-control form-control-sm" required minlength="6" autocomplete="new-password">
-            </div>
-            <div class="col-md-3">
-                <label class="form-label">Repeat Password <span class="text-danger">*</span></label>
-                <input type="password" name="repeatpassword" id="dev-repeatpassword"
-                       placeholder="Re-enter password"
-                       class="form-control form-control-sm" required minlength="6" autocomplete="new-password">
-            </div>
-            <?php else: ?>
-            <!-- Edit-only: optional password change. Leave blank to keep current password. -->
-            <div class="col-md-3">
-                <label class="form-label">New Password</label>
-                <input type="password" name="password" id="dev-password"
-                       placeholder="Leave blank to keep current"
-                       class="form-control form-control-sm" minlength="6" autocomplete="new-password">
-            </div>
-            <div class="col-md-3">
-                <label class="form-label">Repeat New Password</label>
-                <input type="password" name="repeatpassword" id="dev-repeatpassword"
-                       placeholder="Re-enter new password"
-                       class="form-control form-control-sm" minlength="6" autocomplete="new-password">
-            </div>
-            <?php endif; ?>
-
             <!-- Employment Type, Department, Designation -->
             <div class="col-md-3">
                 <?= $form->field($developer, 'employment_type')->widget(\kartik\select2\Select2::class, ['data' => Developer::$employmentTypes, 'size' => \kartik\select2\Select2::SMALL, 'options' => ['placeholder' => 'Select Employment Type'], 'pluginOptions' => ['allowClear' => true, 'width' => '100%']]) ?>
@@ -291,39 +337,38 @@ jQuery('.salary-status').each(function () {
 });
 JS, \yii\web\View::POS_READY); ?>
 
-<?php if (!$isUpdate): ?>
 <script>
-document.getElementById('developer-form').addEventListener('submit', function(e) {
-    var pwd    = document.getElementById('dev-password').value;
-    var repeat = document.getElementById('dev-repeatpassword').value;
-    if (pwd !== repeat) {
-        e.preventDefault();
-        Swal.fire({icon:'error', title:'Error', text:'Passwords do not match.'});
-        document.getElementById('dev-repeatpassword').focus();
-    }
-});
+(function () {
+    var form = document.getElementById('developer-form');
+    var pwd = document.getElementById('dev-password'), rep = document.getElementById('dev-repeatpassword');
+    var isUpdate = <?= $isUpdate ? 'true' : 'false' ?>, min = <?= \backend\models\User::PASSWORD_MIN ?>;
+    document.querySelectorAll('.js-pwd-toggle').forEach(function (b) {
+        b.addEventListener('click', function () {
+            var el = document.querySelector(b.getAttribute('data-target')), show = el.type === 'password';
+            el.type = rep.type = show ? 'text' : 'password';
+            b.querySelector('i').className = show ? 'fas fa-eye-slash' : 'fas fa-eye';
+        });
+    });
+    document.querySelectorAll('.js-pwd-generate').forEach(function (b) {
+        b.addEventListener('click', function () {
+            var L = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ', D = '23456789', A = L + D, r = new Uint32Array(12), p;
+            do {
+                crypto.getRandomValues(r); p = '';
+                for (var i = 0; i < 10; i++) { p += A[r[i] % A.length]; }
+            } while (!/[A-Za-z]/.test(p) || !/\d/.test(p));
+            pwd.value = rep.value = p; pwd.type = rep.type = 'text';
+            document.querySelectorAll('.js-pwd-toggle i').forEach(function (i) { i.className = 'fas fa-eye-slash'; });
+            Swal.fire({icon: 'info', title: 'Password generated', html: 'Share it with the employee:<br><code style="font-size:1.2rem">' + p + '</code>', confirmButtonText: 'OK'});
+        });
+    });
+    form.addEventListener('submit', function (e) {
+        var p = pwd.value, msg = '';
+        if (!(isUpdate && !p && !rep.value)) {
+            if (p.length < min) { msg = 'The password must be at least ' + min + ' characters.'; }
+            else if (!/[A-Za-z]/.test(p) || !/\d/.test(p)) { msg = 'The password must contain at least one letter and one number.'; }
+            else if (p !== rep.value) { msg = 'The passwords do not match.'; }
+        }
+        if (msg) { e.preventDefault(); Swal.fire({icon: 'error', title: 'Check the password', text: msg}); (p !== rep.value && p.length >= min ? rep : pwd).focus(); }
+    });
+})();
 </script>
-<?php else: ?>
-<script>
-document.getElementById('developer-form').addEventListener('submit', function(e) {
-    var pwdEl    = document.getElementById('dev-password');
-    var repeatEl = document.getElementById('dev-repeatpassword');
-    if (!pwdEl || !repeatEl) return;
-    var pwd    = pwdEl.value;
-    var repeat = repeatEl.value;
-    // Empty = keep current password (skip validation)
-    if (!pwd && !repeat) return;
-    if (pwd.length < 6) {
-        e.preventDefault();
-        Swal.fire({icon:'error', title:'Error', text:'Password must be at least 6 characters.'});
-        pwdEl.focus();
-        return;
-    }
-    if (pwd !== repeat) {
-        e.preventDefault();
-        Swal.fire({icon:'error', title:'Error', text:'Passwords do not match.'});
-        repeatEl.focus();
-    }
-});
-</script>
-<?php endif; ?>

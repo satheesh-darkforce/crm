@@ -93,12 +93,14 @@ class LeadAccess
     /** Active, non-client users a lead / follow-up can be assigned to (Yii1: status=1 AND usertype!=3). */
     public static function assignableUsers(): array
     {
-        return User::find()
-            ->select(['username', 'user_id'])
+        $ids = User::find()
+            ->select('user_id')
             ->where(['status' => 1])
             ->andWhere(['!=', 'usertype', User::TYPE_CLIENT])
-            ->orderBy('username')
-            ->indexBy('user_id')
             ->column();
+        // user_id => person's name, A–Z (people pick "Priya Naik", not "priya.naik").
+        $names = User::displayNames($ids);
+        asort($names, SORT_NATURAL | SORT_FLAG_CASE);
+        return $names;
     }
 }

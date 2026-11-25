@@ -125,6 +125,12 @@ class Invoice extends ActiveRecord
         return $this->hasOne(ClientModel::class, ['id' => 'client_id']);
     }
 
+    /** The quotation this invoice was raised from. */
+    public function getQuotation(): \yii\db\ActiveQuery
+    {
+        return $this->hasOne(ClientQuotation::class, ['id' => 'quotation_id']);
+    }
+
     public function getDetails(): \yii\db\ActiveQuery
     {
         return $this->hasMany(InvoiceDetails::class, ['invoice_id' => 'id'])->andWhere(['invoice_details.status' => 1]);

@@ -15,7 +15,7 @@ use yii\helpers\Url;
 $label = date('F Y', mktime(0, 0, 0, $month, 1, $year));
 $this->title = 'Monthly GST Report — ' . $label;
 
-$money = fn($v) => number_format((float)$v, 2);
+$money = fn($v) => \backend\components\Money::inr($v);
 $step  = fn(int $d) => ['monthly-report', 'year' => (int)date('Y', mktime(0, 0, 0, $month + $d, 1, $year)), 'month' => (int)date('n', mktime(0, 0, 0, $month + $d, 1, $year))];
 $isFuture = mktime(0, 0, 0, $month + 1, 1, $year) > time();
 
@@ -68,7 +68,7 @@ $table = function (array $rows, array $totals, string $party, callable $partyNam
     <?php return ob_get_clean();
 };
 $tile = fn(string $name, float $v) => '<div class="ui-tile' . ($name === 'Total' ? ' is-accent' : '') . '"><div class="t-label">' . $name . ' ' . ($v < 0 ? 'credit' : 'payable') . '</div>'
-    . '<div class="t-value num' . ($v < 0 ? ' text-success' : '') . '">₹' . number_format(abs($v), 2) . '</div><div class="t-sub">' . ($v < 0 ? 'Input exceeds output' : 'Output − input') . '</div></div>';
+    . '<div class="t-value num' . ($v < 0 ? ' text-success' : '') . '">' . \backend\components\Money::inr(abs($v)) . '</div><div class="t-sub">' . ($v < 0 ? 'Input exceeds output' : 'Output − input') . '</div></div>';
 ?>
 <div class="ui-page invoice-monthly-report">
     <div class="ui-head">

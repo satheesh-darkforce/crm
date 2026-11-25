@@ -161,6 +161,9 @@ class LopCalculator
             if ((int)$r->is_permission === 1 || (int)$r->leave_type === 8) {
                 continue; // approved permission / half-day-leave day — late not counted
             }
+            if ((float)$r->hours_lop > 0) {
+                continue; // already charged for short working hours — don't charge the late mark too
+            }
             // Office-work sessions are never counted as late.
             if ((int)$r->morning_late === 1 && (int)$r->morning_lop_exempt !== 1 && (int)$r->morning_office_work !== 1) { $count++; }
             if ((int)$r->evening_late === 1 && (int)$r->evening_lop_exempt !== 1 && (int)$r->evening_office_work !== 1) { $count++; }
@@ -274,11 +277,26 @@ class LopCalculator
 
     // ── Shared totals ────────────────────────────────────────────────────────
 
-    /** Total payroll LOP days for the range = leave/absence + late + sandwich. */
+    /**
+     * Short working hours: the sum of each day's hours_lop (0 / 0.5 / 1), set by the
+     * nightly processor from the header clock — net worked time below the full-day /
+     * half-day hours in Leave Settings. Admin-excused rows are skipped.
+     */
+    public static function hoursLop(int $devId, string $from, string $to): float
+    {
+        return (float)DailyAttendance::find()
+            ->where(['status' => 1, 'developer_id' => $devId, 'is_holiday' => 0, 'lop_exempt' => 0])
+            ->andWhere(['>=', 'DATE(attendance_date)', $from])
+            ->andWhere(['<=', 'DATE(attendance_date)', $to])
+            ->sum('hours_lop');
+    }
+
+    /** Total payroll LOP days for the range = leave/absence + late + short hours + sandwich. */
     public static function totalLop(int $devId, string $from, string $to): float
     {
         return self::absentLop($devId, $from, $to)
              + self::lateLop($devId, $from, $to)
+             + self::hoursLop($devId, $from, $to)
              + self::sandwichLop($devId, $from, $to);
     }
 
@@ -289,12 +307,14 @@ class LopCalculator
         $lateLop     = self::lateLop($devId, $from, $to);
         $sandwichLop = self::sandwichLop($devId, $from, $to);
         $absentLop   = self::absentLop($devId, $from, $to);
+        $hoursLop    = self::hoursLop($devId, $from, $to);
         return [
             'lateCount'   => $lateCount,
             'lateLop'     => $lateLop,
             'sandwichLop' => $sandwichLop,
             'absentLop'   => $absentLop,
-            'totalLop'    => $absentLop + $lateLop + $sandwichLop,
+            'hoursLop'    => $hoursLop,
+            'totalLop'    => $absentLop + $lateLop + $hoursLop + $sandwichLop,
         ];
     }
 

@@ -212,6 +212,12 @@ class ClientModel extends ActiveRecord
         return $this->hasMany(Invoice::class, ['client_id' => 'id']);
     }
 
+    /** Leads that became / belong to this client. */
+    public function getLeads(): \yii\db\ActiveQuery
+    {
+        return $this->hasMany(Lead::class, ['client_id' => 'id'])->andWhere(['<>', 'lead.status', 0])->orderBy(['lead.id' => SORT_DESC]);
+    }
+
     public function getDomains(): \yii\db\ActiveQuery
     {
         return $this->hasMany(Domain::class, ['client_id' => 'id'])->where(['domains.status' => 1]);

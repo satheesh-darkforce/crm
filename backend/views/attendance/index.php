@@ -15,12 +15,22 @@ $models     = $dataProvider->getModels();
 $pagination = $dataProvider->getPagination();
 $total      = $dataProvider->getTotalCount();
 
-$fmtDuration = function(?string $inTime, ?string $outTime): string {
-    if (!$inTime || !$outTime) return '—';
-    $secs = strtotime($outTime) - strtotime($inTime);
-    if ($secs <= 0) return '—';
-    return sprintf('%02d:%02d', intdiv($secs, 3600), intdiv($secs % 3600, 60));
+// Breaks / net worked time per day — the same numbers the header clock and payroll use.
+$dayTime = static function ($att): array {
+    if (!$att->in_time) {
+        return ['breaks' => '—', 'worked' => '—', 'live' => false];
+    }
+    $date = date('Y-m-d', strtotime($att->in_time));
+    $live = $date === date('Y-m-d') && empty($att->out_time);
+    $wt   = \common\components\WorkTime::forDay((int)$att->developer_id, $date, $live ? time() : null);
+    $n    = count($wt['breaks']);
+    return [
+        'breaks' => $n ? \common\components\WorkTime::format($wt['breakSecs']) . ' <span class="text-muted">(' . $n . ')</span>' : '<span class="text-muted">—</span>',
+        'worked' => \common\components\WorkTime::format($wt['workedSecs']),
+        'live'   => $live,
+    ];
 };
+
 ?>
 
 <?php \yii\widgets\Pjax::begin(['id' => 'attendance-pjax', 'timeout' => 5000]); ?>
@@ -111,7 +121,8 @@ JS, \yii\web\View::POS_END); ?>
                         <th>Date</th>
                         <th>In Time</th>
                         <th>Out Time</th>
-                        <th class="text-center">Duration</th>
+                        <th class="text-center">Breaks</th>
+                        <th class="text-center">Worked</th>
                         <th>In IP</th>
                         <th>Out IP</th>
                         <th class="text-end" style="width:60px">Actions</th>
@@ -119,10 +130,9 @@ JS, \yii\web\View::POS_END); ?>
                 </thead>
                 <tbody>
                 <?php if (empty($models)): ?>
-                    <tr><td colspan="9" class="text-center text-muted py-5">No attendance records found.</td></tr>
+                    <tr><td colspan="10" class="text-center text-muted py-5">No attendance records found.</td></tr>
                 <?php else: ?>
                     <?php foreach ($models as $i => $att):
-                        $duration = $fmtDuration($att->in_time, $att->out_time);
                         $noOut    = !$att->out_time;
                     ?>
                     <tr class="<?= $noOut ? 'table-warning' : '' ?>">
@@ -143,9 +153,9 @@ JS, \yii\web\View::POS_END); ?>
                                 <span class="badge bg-warning text-dark" style="font-size:.7rem">Still in</span>
                             <?php endif; ?>
                         </td>
-                        <td class="text-center fw-semibold <?= $duration !== '—' ? 'text-primary' : 'text-muted' ?>">
-                            <?= $duration ?>
-                        </td>
+                        <?php $t = $dayTime($att); ?>
+                        <td class="text-center small"><?= $t['breaks'] ?></td>
+                        <td class="text-center fw-semibold text-primary"><?= $t['worked'] ?><?= $t['live'] ? ' <span class="badge bg-success-subtle text-success border">live</span>' : '' ?></td>
                         <td class="text-muted" style="font-size:.75rem;font-family:monospace">
                             <?= Html::encode($att->in_ip ?? '—') ?>
                         </td>

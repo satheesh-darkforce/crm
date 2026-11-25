@@ -3,6 +3,7 @@
 /** @var \yii\data\ActiveDataProvider $dataProvider */
 /** @var \backend\models\Holiday $model */
 /** @var \backend\models\Developer[] $developers */
+/** @var bool $canManage  admin / explicit "Holidays Settings" — may add, edit, delete */
 
 use yii\bootstrap5\Html;
 use yii\bootstrap5\ActiveForm;
@@ -11,7 +12,11 @@ use yii\widgets\LinkPager;
 use kartik\date\DatePicker;
 use kartik\select2\Select2;
 
-$this->title = 'Holiday Settings';
+$this->title = 'Holidays';
+$canEdit   = $canManage && \common\components\UserAccess::checkAccess('holiday/update');
+$canDelete = $canManage && \common\components\UserAccess::checkAccess('holiday/delete');
+$today     = date('Y-m-d');
+$nextId    = null;   // first upcoming holiday gets a "Next" badge
 
 $models     = $dataProvider->getModels();
 $pagination = $dataProvider->getPagination();
@@ -19,8 +24,9 @@ $req = '<span class="text-danger">*</span>';
 ?>
 
 <div class="ui-page holiday-index">
-    <div class="ui-head"><div><h1>Manage Holidays</h1></div></div>
+    <div class="ui-head"><div><h1>Holidays</h1><div class="ui-sub">Office holidays — Sundays are always off.</div></div></div>
 
+    <?php if ($canManage): ?>
     <!-- Inline Add Holiday Form (matches Yii1 admin.php panel-heading) -->
     <div class="card border-0 shadow-sm mb-3">
         <div class="card-header bg-light py-2">
@@ -76,6 +82,7 @@ $req = '<span class="text-danger">*</span>';
             <?php ActiveForm::end(); ?>
         </div>
     </div>
+    <?php endif; ?>
 
     <!-- Holiday Grid -->
     <div class="card border-0 shadow-sm">
@@ -98,18 +105,27 @@ $req = '<span class="text-danger">*</span>';
                     $pageSize = $pagination ? $pagination->getPageSize() : count($models);
                     foreach ($models as $i => $h):
                     ?>
-                    <tr>
+                    <?php
+                    $isPast = $h->date < $today;
+                    if (!$isPast && $nextId === null) { $nextId = $h->id; }
+                    ?>
+                    <tr class="<?= $isPast ? 'text-muted' : '' ?>" style="<?= $isPast ? 'opacity:.6' : '' ?>">
                         <td class="text-muted"><?= $page * $pageSize + $i + 1 ?></td>
-                        <td class="fw-semibold"><?= Html::encode($h->date) ?></td>
+                        <td class="fw-semibold text-nowrap"><?= date('D, d M Y', strtotime($h->date)) ?>
+                            <?php if ($nextId === $h->id): ?><span class="badge bg-success-subtle text-success border ms-1">Next</span><?php endif; ?>
+                        </td>
                         <td><?= Html::encode($h->reason) ?></td>
                         <td class="text-end">
                             <a href="javascript:void(0)" class="btn btn-outline-info act-btn view-holiday-btn" data-id="<?= $h->id ?>" title="View"><i class="fa fa-eye"></i></a>
+                            <?php if ($canEdit): ?>
                             &nbsp;
                             <?= Html::a('<i class="fa fa-pencil"></i>', ['update', 'id' => $h->id], [
                                 'class'  => 'btn btn-outline-primary act-btn',
                                 'title'  => 'Edit',
                                 'encode' => false,
                             ]) ?>
+                            <?php endif; ?>
+                            <?php if ($canDelete): ?>
                             &nbsp;
                             <?= Html::a('<i class="fa fa-trash"></i>', ['delete', 'id' => $h->id], [
                                 'class'        => 'btn btn-outline-danger act-btn',
@@ -118,6 +134,7 @@ $req = '<span class="text-danger">*</span>';
                                 'data-confirm' => 'Are you sure you want to delete this item?',
                                 'data-method'  => 'post',
                             ]) ?>
+                            <?php endif; ?>
                         </td>
                     </tr>
                     <?php endforeach; ?>

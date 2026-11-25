@@ -119,8 +119,10 @@ class PermissionController extends Controller
         if (Yii::$app->request->isPost) {
             $post  = Yii::$app->request->post();
             $devId = $isAdmin ? (int)($post['developer_id'] ?? 0) : $selfDev->id;
-            $date  = $post['permission_date'] ?? '';
-            $date  = $date !== '' ? date('Y-m-d', strtotime($date)) : '';
+            // Strict Y-m-d: strtotime() would turn a typo into 1970-01-01.
+            $rawDate = trim((string)($post['permission_date'] ?? ''));
+            $parsed  = \DateTime::createFromFormat('!Y-m-d', $rawDate);
+            $date    = ($parsed && $parsed->format('Y-m-d') === $rawDate) ? $rawDate : '';
 
             // Permission is hourly only ("1"/"2" hours), subject to the monthly
             // hour cap. Half-day was moved to the Leave module.
@@ -146,7 +148,7 @@ class PermissionController extends Controller
                 $ok = false;
             }
             if ($date === '') {
-                $model->addError('from_date', 'Please select a date.');
+                $model->addError('from_date', $rawDate === '' ? 'Please select a date.' : 'Please select a valid date.');
                 $ok = false;
             }
             if (!in_array($hours, [1.0, 2.0], true)) {
@@ -218,6 +220,13 @@ class PermissionController extends Controller
         $model  = $this->findModel($id);
         $action = Yii::$app->request->post('action');
 
+        // Only a pending request can be approved or rejected.
+        $pending = [LeaveRequests::REQ_STATUS_REQUESTED, LeaveRequests::REQ_STATUS_L1];
+        if (in_array($action, ['approve', 'reject'], true) && !in_array((int)$model->request_status, $pending, true)) {
+            Yii::$app->session->setFlash('error', 'This permission is already ' . strtolower($model->getRequestStatusName()) . '.');
+            return $this->redirect(['index', 'month' => date('Y-m', strtotime($model->from_date))]);
+        }
+
         switch ($action) {
             case 'approve':
                 $model->request_status = LeaveRequests::REQ_STATUS_APPROVED;
@@ -277,7 +286,7 @@ class PermissionController extends Controller
 
     private function findModel(int $id): LeaveRequests
     {
-        $model = LeaveRequests::findOne(['id' => $id, 'leave_type' => LeaveRequests::TYPE_PERMISSION]);
+        $model = LeaveRequests::findOne(['id' => $id, 'leave_type' => LeaveRequests::TYPE_PERMISSION, 'status' => 1]);
         if ($model === null) {
             throw new NotFoundHttpException('Permission request not found.');
         }

@@ -22,7 +22,7 @@ $offset     = $pagination ? $pagination->getOffset() : 0;
 $q          = Yii::$app->request->get();
 $filterKeys = ['client_id', 'company_name', 'invoice_no', 'invoice_category', 'payment_status', 'invoice_status', 'from_date', 'to_date'];
 $hasFilter  = (bool)array_filter(array_intersect_key($q, array_flip($filterKeys)), fn($v) => $v !== '' && $v !== null);
-$money      = fn($v) => number_format((float)$v, 2);
+$money      = fn($v) => \backend\components\Money::inr($v);   // ₹1,73,368.00
 $pending    = max(0, $totals['net'] - $totals['tds'] - $totals['paid']);
 $payTone    = [Invoice::PAYMENT_STATUS_UNPAID => 'danger', Invoice::PAYMENT_STATUS_PARTIAL => 'warning', Invoice::PAYMENT_STATUS_PAID => 'success'];
 

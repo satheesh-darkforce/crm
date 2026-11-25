@@ -6,6 +6,9 @@
 /** @var array $clientOptions */
 /** @var array $userOptions */
 /** @var int   $quotenum */
+/** @var array $lines */
+/** @var array $lineErrors */
+/** @var \backend\models\Lead|null $fromLead */
 
 use yii\helpers\Html;
 use yii\helpers\Url;
@@ -27,6 +30,14 @@ $backUrl = Url::to(['index']);
     ]) ?></div>
 </div>
 
+<?php if (!empty($fromLead)): ?>
+<div class="alert alert-info d-flex flex-wrap align-items-center gap-2" role="status">
+    <i class="fas fa-bolt"></i>
+    <span>For lead <?= Html::a(Html::encode($fromLead->client_name), ['/lead/view', 'id' => $fromLead->id], ['class' => 'fw-semibold']) ?>.
+    <?= !empty($lines) ? 'Items are suggested from the products of interest' . ($fromLead->site_area ? ' and the site area (' . Html::encode($fromLead->getAreaLabel()) . ')' : '') . ' — check the quantities and prices.' : 'Add the items; the lead moves to "Gave Quotation" when you save.' ?></span>
+</div>
+<?php endif; ?>
+
 <?= $this->render('_form', [
     'model' => $model,
     'fileModel' => $fileModel,
@@ -35,5 +46,7 @@ $backUrl = Url::to(['index']);
     'showFile' => true,
     'quotenum' => $quotenum,
     'requireOfficialContactBeforeCreate' => true,
+    'lines' => $lines ?? [],
+    'lineErrors' => $lineErrors ?? [],
 ]) ?>
 </div>

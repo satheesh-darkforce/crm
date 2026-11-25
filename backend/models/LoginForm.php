@@ -16,6 +16,11 @@ class LoginForm extends Model
 
     private $_user;
 
+    /** Wrong passwords allowed for one account from one IP, and from one IP overall, per window. */
+    private const MAX_ACCOUNT_FAILURES = 5;
+    private const MAX_IP_FAILURES      = 20;
+    private const LOCK_SECONDS         = 900;   // 15 minutes
+
 
     /**
      * {@inheritdoc}
@@ -23,6 +28,7 @@ class LoginForm extends Model
     public function rules()
     {
         return [
+            [['username'], 'trim'],
             // username and password are both required
             [['username', 'password'], 'required'],
             // rememberMe must be a boolean value
@@ -41,12 +47,60 @@ class LoginForm extends Model
      */
     public function validatePassword($attribute, $params)
     {
-        if (!$this->hasErrors()) {
-            $user = $this->getUser();
-            if (!$user || !$user->validatePassword($this->password)) {
-                $this->addError($attribute, 'Incorrect username or password.');
+        if ($this->hasErrors()) {
+            return;
+        }
+        // Brute-force guard: checked before the password so a locked-out guesser learns nothing.
+        if ($wait = $this->lockedFor()) {
+            $this->addError($attribute, 'Too many wrong attempts. Please try again in ' . max(1, (int)ceil($wait / 60)) . ' minute(s).');
+            return;
+        }
+        $user = $this->getUser();
+        if (!$user || !$user->validatePassword($this->password)) {
+            $this->recordFailure();
+            $this->addError($attribute, 'Incorrect username or password.');
+            return;
+        }
+        Yii::$app->cache->delete($this->accountKey());
+    }
+
+    /** Seconds until this account (from this IP) or this IP may try again; 0 when allowed. */
+    private function lockedFor(): int
+    {
+        $wait = 0;
+        foreach ([[$this->accountKey(), self::MAX_ACCOUNT_FAILURES], [$this->ipKey(), self::MAX_IP_FAILURES]] as [$key, $max]) {
+            $entry = Yii::$app->cache->get($key);
+            if (is_array($entry) && $entry['n'] >= $max) {
+                $wait = max($wait, $entry['until'] - time());
             }
         }
+        return max(0, $wait);
+    }
+
+    private function recordFailure(): void
+    {
+        foreach ([$this->accountKey(), $this->ipKey()] as $key) {
+            $entry = Yii::$app->cache->get($key);
+            $entry = is_array($entry) && $entry['until'] > time() ? $entry : ['n' => 0];
+            $entry['n']++;
+            $entry['until'] = time() + self::LOCK_SECONDS;   // window restarts with each failure
+            Yii::$app->cache->set($key, $entry, self::LOCK_SECONDS);
+        }
+    }
+
+    private function accountKey(): string
+    {
+        return 'login-fail:' . sha1(mb_strtolower((string)$this->username) . '|' . $this->clientIp());
+    }
+
+    private function ipKey(): string
+    {
+        return 'login-fail-ip:' . sha1($this->clientIp());
+    }
+
+    private function clientIp(): string
+    {
+        return Yii::$app->request instanceof \yii\web\Request ? (string)Yii::$app->request->userIP : 'cli';
     }
 
     /**
@@ -63,7 +117,15 @@ class LoginForm extends Model
             // remember-me cookie here would defeat that — Yii's
             // renewAuthStatus() would call loginByCookie() right after the
             // timeout logout and silently revive the session.
-            return Yii::$app->user->login($this->getUser(), 0);
+            $user = $this->getUser();
+            // Old SHA-1 password: store it as bcrypt now that we know it (keeps the change date).
+            if ($user->needsRehash()) {
+                $changed = $user->last_password_changed_date;
+                $user->setPassword($this->password);
+                $user->last_password_changed_date = $changed;
+                $user->save(false, ['password', 'last_password_changed_date']);
+            }
+            return Yii::$app->user->login($user, 0);
         }
 
         return false;

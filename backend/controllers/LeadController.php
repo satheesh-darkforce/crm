@@ -297,7 +297,12 @@ class LeadController extends Controller
             Yii::$app->session->setFlash('error', 'Only converted leads can be added as a client.');
             return $this->redirect(['converted']);
         }
-        if ((int)$lead->is_client === 1) {
+        if ((int)$lead->is_client === 1 || ($lead->client_id && \backend\models\ClientModel::find()->where(['id' => $lead->client_id, 'status' => 1])->exists())) {
+            if ($lead->client_id) {
+                $lead->updateAttributes(['is_client' => 1]);
+                Yii::$app->session->setFlash('info', 'This lead is already a client.');
+                return $this->redirect(['/client/view', 'id' => $lead->client_id]);
+            }
             Yii::$app->session->setFlash('error', 'This lead has already been added as a client.');
             return $this->redirect(['converted']);
         }
@@ -330,13 +335,35 @@ class LeadController extends Controller
             $clientValid = $client->validate();
 
             if ($userValid && $clientValid && $client->saveWithLogin($portal ? $user : null)) {
-                $lead->updateAttributes(['is_client' => 1]);
+                $lead->updateAttributes(['is_client' => 1, 'client_id' => $client->id]);
                 Yii::$app->session->setFlash('success', 'Client created successfully.');
                 return $this->redirect(['converted']);
             }
         }
 
         return $this->render('add-to-client', compact('lead', 'client', 'user'));
+    }
+
+    /**
+     * "Create quotation" from a lead: find or create the client (same phone = same client),
+     * link it to the lead and open the quotation form prefilled from the lead.
+     */
+    public function actionCreateQuotation(int $id): Response
+    {
+        $lead = LeadAccess::findLead($id);
+        if ((int)$lead->lead_status === Lead::LEAD_STATUS_DROPPED) {
+            Yii::$app->session->setFlash('error', 'Reopen this lead before sending a quotation.');
+            return $this->redirect(['view', 'id' => $id]);
+        }
+        [$client, $created, $errors] = \backend\components\SalesFlow::clientForLead($lead);
+        if (!$client) {
+            Yii::$app->session->setFlash('error', 'Could not create the client from this lead: ' . implode(' ', $errors) . ' Fix the lead details and try again.');
+            return $this->redirect(['update', 'id' => $id]);
+        }
+        if ($created) {
+            Yii::$app->session->setFlash('info', 'Client ' . $client->client_name . ' was created from this lead.');
+        }
+        return $this->redirect(['/client-quotation/create', 'id' => $client->id, 'lead_id' => $lead->id]);
     }
 
     // ── Lead Master (prospects) ──────────────────────────────────────────────
@@ -771,7 +798,11 @@ class LeadController extends Controller
             'score'      => $score,
             'band'       => LeadInsight::band($score),
             'actions'    => LeadInsight::actions($lead),
-            'duplicates' => LeadInsight::duplicates([$lead->contact_no, $lead->contact_no2, $lead->contact_person_mobile], $lead->email, (int)$lead->id),
+            // The lead's own linked client is not a duplicate (it is shown under "Sales journey").
+            'duplicates' => array_values(array_filter(
+                LeadInsight::duplicates([$lead->contact_no, $lead->contact_no2, $lead->contact_person_mobile], $lead->email, (int)$lead->id),
+                fn($d) => !($d['type'] === 'client' && $lead->client_id && (int)$d['id'] === (int)$lead->client_id)
+            )),
             'estimate'   => LeadInsight::estimate(array_map(fn($c) => $c->id, $lead->interests), $lead->site_area, $lead->area_unit),
             'idle'       => LeadInsight::idleDays($lead),
         ];

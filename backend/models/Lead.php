@@ -47,6 +47,7 @@ use yii\helpers\HtmlPurifier;
  * @property int    $created_by
  * @property string $created_date
  * @property int    $lead_status
+ * @property int|null $client_id  client this lead became (lead → quotation / conversion)
  * @property int    $is_client
  * @property int    $read_status
  * @property float  $lead_value
@@ -175,7 +176,7 @@ class Lead extends ActiveRecord
             [['current_stage'], 'in', 'range' => array_keys(self::stageOptions())],
             [['lead_status'], 'in', 'range' => array_keys(self::leadStatusOptions())],
             [['status'], 'in', 'range' => [self::STATUS_DELETED, self::STATUS_ACTIVE, self::STATUS_INACTIVE]],
-            [['assigned_to', 'created_by', 'is_client', 'read_status'], 'integer'],
+            [['assigned_to', 'created_by', 'is_client', 'read_status', 'client_id'], 'integer'],
             [['lead_value', 'expected_budget'], 'number', 'min' => 0, 'max' => 99999999.99,
                 'tooBig' => '{attribute} cannot exceed 99,999,999.99.', 'tooSmall' => '{attribute} cannot be negative.'],
             [['lead_value', 'expected_budget'], 'default', 'value' => 0],
@@ -398,6 +399,18 @@ class Lead extends ActiveRecord
     {
         return $this->hasMany(ProductCategory::class, ['id' => 'category_id'])->viaTable('lead_product_interest', ['lead_id' => 'id'])
             ->orderBy(['sort_order' => SORT_ASC, 'name' => SORT_ASC]);
+    }
+
+    /** The client this lead became (set when it is quoted or converted). */
+    public function getClient(): ActiveQuery
+    {
+        return $this->hasOne(ClientModel::class, ['id' => 'client_id']);
+    }
+
+    /** Quotations made for this lead, newest first. */
+    public function getQuotations(): ActiveQuery
+    {
+        return $this->hasMany(ClientQuotation::class, ['lead_id' => 'id'])->andWhere(['client_quotation.status' => [1, 2]])->orderBy(['client_quotation.id' => SORT_DESC]);
     }
 
     public function getSiteVisitBy(): ActiveQuery
@@ -627,7 +640,7 @@ class Lead extends ActiveRecord
         if (!$user) {
             return '-';
         }
-        return preg_replace('/\s*-\s*deleted\s*@.*$/i', ' (deleted)', (string)$user->username);
+        return $user->displayName();   // "Priya Naik", not the login name
     }
 
     public static function formatDateTime(?string $value): string

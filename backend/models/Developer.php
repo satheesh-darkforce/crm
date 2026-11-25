@@ -90,6 +90,53 @@ class Developer extends ActiveRecord
         5 => 'HR', 6 => 'Installation', 7 => 'Operations & Stores', 8 => 'Customer Support',
     ];
     public static array $teams       = [1 => 'Office', 2 => 'Field / Installation'];
+
+    /**
+     * Ready-made access for a new employee, in the same route format the Access
+     * Permissions page ticks (so a preset shows up there and can be fine-tuned).
+     * Everyone also gets the defaults in UserAccess::getDeveloperDefaultAccess()
+     * (own attendance, leave, permissions, holidays).
+     */
+    public const ACCESS_PRESETS = [
+        'sales' => [
+            'label' => 'Sales',
+            'hint'  => 'Own & assigned leads, follow-ups, clients, quotations, product catalogue',
+            'perms' => [
+                'lead/myleads', 'lead/assigned', 'lead/create', 'lead/update', 'lead/view', 'lead/changestatus', 'lead/addtoclient',
+                'leadfollowers/admin', 'leadfollowers/create', 'leadfollowers/update', 'leadfollowers/view', 'lead/changefollowupstatus', 'leadfollowers/viewattachments',
+                'client/admin', 'client/create', 'client/update', 'client/view',
+                'client-quotation/index', 'client-quotation/create', 'client-quotation/update', 'client-quotation/add-child',
+                'product/index',
+            ],
+        ],
+        'accounts' => [
+            'label' => 'Accounts',
+            'hint'  => 'Invoices, proforma, payments received, GST report, bank details',
+            'perms' => [
+                'invoice/admin', 'invoice/create', 'invoice/view', 'invoice/addinvoice', 'invoice/confirminvoice', 'invoice/downloadinvoicepdf',
+                'invoice/printinvoice', 'invoice/converttoinvoice', 'invoice/monthlyreport', 'invoice/updatetds', 'invoice/proforma', 'invoice/addproformainvoice',
+                'invoicereceipt/admin', 'invoicereceipt/create', 'invoicereceipt/view', 'invoicereceipt/addreceipt', 'invoicereceipt/downloadinvoicepdf',
+                'client/admin', 'client/view', 'client-quotation/index', 'client-quotation/create-invoice', 'bankdetails/admin', 'bankdetails/view',
+                'product/index',
+            ],
+        ],
+        'field' => [
+            'label' => 'Field / Installation',
+            'hint'  => 'Attendance, leave and holidays, plus the product catalogue',
+            'perms' => ['product/index'],
+        ],
+    ];
+
+    /** Preset that fits a department (used when nothing is chosen). */
+    public static function presetForDepartment(?int $department): ?string
+    {
+        return match ($department) {
+            1       => 'sales',
+            4       => 'accounts',
+            2, 6, 7 => 'field',
+            default => null,
+        };
+    }
     public static array $employmentTypes = [1 => 'Trainee', 2 => 'Employed'];
 
     // Emp code series — codes look like MAE001 … MAE244 (prefix + zero-padded number).

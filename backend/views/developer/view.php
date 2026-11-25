@@ -20,6 +20,7 @@ use yii\widgets\Pjax;
 
 $this->title = $model->developer_name;
 $isExEmployee = (int)$model->status === 0;
+$canChangeStatus = \common\components\UserAccess::checkAccess('developer/delete');
 ?>
 <style>
 .work-report-table th{font-size:.78rem;text-transform:uppercase;letter-spacing:.04em;color:#6c757d;font-weight:600}
@@ -86,14 +87,31 @@ $isExEmployee = (int)$model->status === 0;
             <?php if ($isExEmployee): ?>
             <span class="badge bg-secondary fs-6">Ex-Employee</span>
             <?php endif; ?>
+            <?php if (!$isExEmployee && $model->user && \common\components\UserAccess::checkAccess('developer/reset-password')): ?>
+            <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-toggle="modal" data-bs-target="#resetModal"
+                    data-id="<?= $model->id ?>" data-name="<?= Html::encode($model->developer_name) ?>" data-username="<?= Html::encode($model->user->username) ?>"><i class="fas fa-key me-1"></i>Reset password</button>
+            <?php endif; ?>
+            <?php if (\common\components\UserAccess::checkAccess('developer/update')): ?>
+            <?= Html::a('<i class="fas fa-pen me-1"></i>Edit', ['update', 'id' => $model->id], ['class' => 'btn btn-outline-primary btn-sm', 'encode' => false]) ?>
+            <?php endif; ?>
+            <?php if ($canChangeStatus && !$isExEmployee): ?>
+            <button type="button" class="btn btn-outline-danger btn-sm" data-bs-toggle="modal" data-bs-target="#deactivateModal"
+                    data-id="<?= $model->id ?>" data-name="<?= Html::encode($model->developer_name) ?>"
+                    data-doj="<?= Html::encode($model->doj && $model->doj !== '0000-00-00' ? $model->doj : '') ?>"><i class="fas fa-user-minus me-1"></i>Move to Ex-Employees</button>
+            <?php elseif ($canChangeStatus): ?>
+            <button type="button" class="btn btn-success btn-sm" data-bs-toggle="modal" data-bs-target="#reactivateModal"
+                    data-id="<?= $model->id ?>" data-name="<?= Html::encode($model->developer_name) ?>"
+                    data-username="<?= Html::encode($model->user->username ?? '') ?>"
+                    data-needs-login="<?= !$model->user || \backend\controllers\DeveloperController::isRetiredUsername($model->user->username) ? '1' : '0' ?>"><i class="fas fa-user-check me-1"></i>Reactivate</button>
+            <?php endif; ?>
         </div>
     </div>
 
     <?php
-    $teamLabel        = match((int)$model->team) { 1 => 'Team A', 2 => 'Team B', default => null };
+    $teamLabel        = Developer::$teams[(int)$model->team] ?? null;
     $deptLabel        = Developer::$departments[(int)$model->department] ?? null;
-    $branchLabel      = match((int)$model->branch) { 1 => 'Coimbatore', 2 => 'Chennai', default => null };
-    $employmentLabel  = match((int)$model->employment_type) { 1 => 'Trainee', 2 => 'Employed', default => null };
+    $branchLabel      = Developer::$branches[(int)$model->branch] ?? null;
+    $employmentLabel  = Developer::$employmentTypes[(int)$model->employment_type] ?? null;
     $initials = strtoupper(substr($model->developer_name, 0, 1))
               . (strpos($model->developer_name, ' ') !== false
                  ? strtoupper(substr(strstr($model->developer_name, ' '), 1, 1)) : '');
@@ -188,7 +206,15 @@ $isExEmployee = (int)$model->status === 0;
                     <div class="emp-tile-ic ic-violet"><i class="fas fa-user"></i></div>
                     <div class="emp-tile-body">
                         <div class="emp-tile-label">Username</div>
-                        <div class="emp-tile-value"><?= Html::encode($model->user ? $model->user->username : '—') ?></div>
+                        <div class="emp-tile-value">
+                            <?php if ($model->user): ?>
+                                <?= Html::encode($model->user->username) ?>
+                                <?php if ((int) $model->user->force_password_change === 1): ?><span class="ui-pill tone-warning ms-1" title="Will choose their own password at the next login">New password pending</span><?php endif; ?>
+                                <?php if ($model->user->last_password_changed_date): ?><div class="small text-muted">Password set <?= Html::encode(date('d M Y', strtotime($model->user->last_password_changed_date))) ?></div><?php endif; ?>
+                            <?php else: ?>
+                                <span class="text-muted">No login</span> <?= \common\components\UserAccess::checkAccess('developer/update') ? Html::a('Create one', ['update', 'id' => $model->id], ['class' => 'small']) : '' ?>
+                            <?php endif; ?>
+                        </div>
                     </div>
                 </div>
                 <div class="emp-tile">
@@ -268,7 +294,7 @@ $isExEmployee = (int)$model->status === 0;
                     <div class="emp-tile-ic ic-teal"><i class="fas fa-coins"></i></div>
                     <div class="emp-tile-body">
                         <div class="emp-tile-label">Net Salary</div>
-                        <div class="emp-tile-value">₹<?= number_format((float)$model->net_salary, 2) ?></div>
+                        <div class="emp-tile-value"><?= (float)$model->net_salary > 0 ? '₹' . number_format((float)$model->net_salary, 2) : '<span class="text-muted fw-normal small">Set when a payslip is generated</span>' ?></div>
                     </div>
                 </div>
                 <div class="emp-tile">
@@ -764,3 +790,10 @@ document.getElementById('viewPinBtn').addEventListener('click', function() {
 });
 JS);
 ?>
+
+<?php if (!$isExEmployee && $model->user && \common\components\UserAccess::checkAccess('developer/reset-password')): ?>
+<?= $this->render('_reset-password-modal', ['return' => 'view']) ?>
+<?php endif; ?>
+<?php if ($canChangeStatus): ?>
+<?= $this->render('_status-modals', ['return' => 'view']) ?>
+<?php endif; ?>

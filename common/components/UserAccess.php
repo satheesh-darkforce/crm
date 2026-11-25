@@ -38,6 +38,9 @@ class UserAccess
             'attendance/monthly-attendance-export',
             'attendance/verify-my-attendance', 'attendance/update-remarks',
             'attendance/check-in', 'attendance/check-out',
+            'attendance/break-start', 'attendance/break-end', 'attendance/clock',
+            // Holiday calendar — view only (adding/editing needs "Holidays Settings").
+            'holiday/index', 'holiday/view',
 
             // Work Reports — self-service viewing only. 'work-report/create'
             // (Add Work Report), 'work-report/index' (Daily Work Report — company-wide)
@@ -193,6 +196,7 @@ class UserAccess
             'developer/update'                  => ['developer/update'],
             'developer/view'                    => ['developer/view'],
             'developer/delete'                  => ['developer/delete'],
+            'developer/reactivate'              => ['developer/delete'],
             'developer/ex-employees'            => ['developer/exemployees'],
             'developer/access-permissions'      => ['developer/accesspermissions'],
             'developer/access-permissions-new'  => ['developer/accesspermissionsnew'],
@@ -210,6 +214,9 @@ class UserAccess
             'attendance/verify-my-attendance'     => ['attendance/verifymyattendance'],
             'attendance/check-in'                 => ['attendance/checkin'],
             'attendance/check-out'                => ['attendance/checkout'],
+            'attendance/break-start'              => ['attendance/checkout'],
+            'attendance/break-end'                => ['attendance/checkout'],
+            'attendance/clock'                    => ['attendance/checkout'],
             'attendance/change-attendance'        => ['attendance/changeattendance'],
             'holiday/index'                     => ['holidayssetup/admin'],
             'holiday/update'                    => ['holidayssetup/update'],
@@ -484,6 +491,8 @@ class UserAccess
             'settings/invoice'                 => ['mastersettings/invoicesettings'],
             'settings/accounts-portal'         => ['mastersettings/admin'],
             'settings/access-menus'            => ['mastersettings/admin'],
+            'settings/company'                 => ['mastersettings/admin'],
+            'settings/test-email'              => ['mastersettings/admin'],
             // Employee (sub-admin management)
             'employee/index'                   => ['employee/admin'],
             'employee/create'                  => ['employee/create'],
@@ -647,11 +656,12 @@ class UserAccess
             'client-quotation/index' => [
                 'client-quotation/view',
                 'client-quotation/download-latest',
+                'client-quotation/pdf',            // the View page's PDF button (alias of download-latest)
                 'client-quotation/create-invoice', // also needs invoice/create (checked in the action)
             ],
             // Item-based quotes: status changes with edit rights, copies with create rights.
             'client-quotation/update' => ['client-quotation/set-status'],
-            'client-quotation/create' => ['client-quotation/duplicate'],
+            'client-quotation/create' => ['client-quotation/duplicate', 'lead/create-quotation'],
             // "Show all live data" implies access to the Live board itself, so
             // granting only the all-data permission still shows the menu/page.
             'attendance/live-all-data' => [

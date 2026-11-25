@@ -11,6 +11,7 @@ use yii\db\ActiveRecord;
  *
  * @property int         $id
  * @property int|null    $client_id
+ * @property int|null    $lead_id   lead this quotation was made for
  * @property int|null    $parent_id
  * @property string      $quote_no
  * @property string|null $version
@@ -86,7 +87,7 @@ class ClientQuotation extends ActiveRecord
             [['client_id', 'parent_id'], 'default', 'value' => null],
             [['completed_status'], 'default', 'value' => 0],
             [['deployment_type'], 'default', 'value' => self::DEPLOYMENT],
-            [['client_id', 'parent_id', 'quoted_by', 'alternate_quote_by', 'quote_for', 'completed_status', 'status', 'deployment_type'], 'integer'],
+            [['client_id', 'parent_id', 'quoted_by', 'alternate_quote_by', 'quote_for', 'completed_status', 'status', 'deployment_type', 'lead_id'], 'integer'],
             [['deployment_type'], 'in', 'range' => [self::DEPLOYMENT, self::TRIAL]],
             [['quote_no', 'quote_date', 'quoted_by', 'quote_for', 'created_at',
               'client_id', 'project_name', 'modified_at', 'status', 'address'], 'required'],
@@ -198,6 +199,18 @@ class ClientQuotation extends ActiveRecord
     public function getClient(): \yii\db\ActiveQuery
     {
         return $this->hasOne(ClientModel::class, ['id' => 'client_id']);
+    }
+
+    /** The lead this quotation was made for. */
+    public function getLead(): \yii\db\ActiveQuery
+    {
+        return $this->hasOne(Lead::class, ['id' => 'lead_id']);
+    }
+
+    /** Invoices raised from this quotation (drafts included). */
+    public function getInvoices(): \yii\db\ActiveQuery
+    {
+        return $this->hasMany(Invoice::class, ['quotation_id' => 'id'])->andWhere(['invoice.status' => [1, -1]])->orderBy(['invoice.id' => SORT_DESC]);
     }
 
     public function getFiles(): \yii\db\ActiveQuery

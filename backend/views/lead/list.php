@@ -239,9 +239,10 @@ $datePicker = fn(string $name) => DatePicker::widget([
                         <td class="wrap" data-label="Project"><?= Html::encode($lead->title ?: '-') ?></td>
                         <td class="wrap" data-label="Subject"><?= Html::encode($lead->getNextSubject() ?: '-') ?></td>
                         <?php if ($listType === 'index'): ?>
-                            <td class="small wrap" data-label="Contact">
+                            <td class="small contact" data-label="Contact">
                                 <?php $contact = array_filter([$lead->email, $lead->contact_no]); ?>
-                                <?= $contact ? implode('<br>', array_map([Html::class, 'encode'], $contact)) : '-' ?>
+                                <?php foreach ($contact as $c): ?><span class="c-line" title="<?= Html::encode($c) ?>"><?= Html::encode($c) ?></span><?php endforeach; ?>
+                                <?= $contact ? '' : '-' ?>
                             </td>
                         <?php elseif ($listType === 'converted'): ?>
                             <td class="nowrap small" data-label="Converted On"><?= Lead::formatDateTime($lead->converted_date_time) ?></td>

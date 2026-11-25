@@ -148,6 +148,18 @@ $lastLabel = date('M Y', strtotime(date('Y-m-01') . ' -1 month'));
         <div class="gd-stat"><span class="gd-stat-ic ic-orange"><i class="fas fa-hourglass-half"></i></span><span class="gd-stat-body"><span class="gd-stat-val <?= $due > 0 ? 'text-danger' : '' ?>">&#8377;<?= number_format($due, 0) ?></span><span class="gd-stat-lbl">To collect</span></span></div>
     </div>
 
+    <?php
+    $linked = [];
+    if (UserAccess::checkAccess('lead/view')) {
+        foreach ($model->leads as $cl) {
+            if (\backend\components\LeadAccess::canAccess($cl)) {
+                $linked[] = ['icon' => 'bolt', 'label' => 'Lead', 'text' => $cl->subject ?: $cl->client_name, 'sub' => $cl->getLeadStatusLabel(), 'url' => ['/lead/view', 'id' => $cl->id], 'tone' => 'neutral'];
+            }
+        }
+    }
+    ?>
+    <?= $this->render('@backend/views/_ui/_linked', ['items' => $linked, 'title' => 'Leads']) ?>
+
     <!-- Quotations -->
     <div class="card border-0 shadow-sm mb-3">
         <div class="card-header ui-section">
@@ -273,6 +285,10 @@ $lastLabel = date('M Y', strtotime(date('Y-m-01') . ' -1 month'));
     </div>
 
     <?php endif; /* simple: quotations | hours + domains */ ?>
+
+    <?php if ($simple): ?>
+        <?= $this->render('@backend/views/_ui/_timeline', ['items' => \backend\components\SalesFlow::timeline((int) $model->id), 'title' => 'Activity']) ?>
+    <?php endif; ?>
 
     <!-- Invoices -->
     <div class="card border-0 shadow-sm">
