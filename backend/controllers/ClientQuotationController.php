@@ -637,7 +637,20 @@ class ClientQuotationController extends Controller
     /** Download the latest-revision PDF merged with its latest attachment. */
     public function actionDownloadLatest(int $id): string
     {
-        $model  = $this->findModel($id);
+        $model = $this->findModel($id);
+        [, $pdf] = $this->pdfFor($model);
+        Yii::$app->response->format = Response::FORMAT_RAW;
+        Yii::$app->response->headers->add('Content-Type', 'application/pdf');
+        Yii::$app->response->headers->add('Content-Disposition', 'attachment; filename="Quotation_' . $model->quote_no . '.pdf"');
+        return $pdf;
+    }
+
+    /**
+     * The quotation PDF (latest revision + its latest attachment) as [file name, bytes]
+     * — used by Download and by email attachments.
+     */
+    public function pdfFor(ClientQuotation $model): array
+    {
         $rootId = $model->parent_id ?: $model->id;
 
         $quoteIds = ClientQuotation::find()
@@ -688,10 +701,10 @@ class ClientQuotationController extends Controller
             $this->mergePdfIntoFpdi($fpdi, $path);
         }
 
-        Yii::$app->response->format = Response::FORMAT_RAW;
-        Yii::$app->response->headers->add('Content-Type', 'application/pdf');
-        Yii::$app->response->headers->add('Content-Disposition', 'attachment; filename="Quotation_' . $model->quote_no . '.pdf"');
-        return $fpdi->Output('quotation.pdf', 'S');
+        $out = $fpdi->Output('quotation.pdf', 'S');
+        @unlink($generated); // temp file no longer needed
+        $safe = trim(preg_replace('~[^A-Za-z0-9._-]+~', '_', (string) ($latestQuote->quote_no ?? $model->quote_no)), '_');
+        return ['Quotation_' . ($safe !== '' ? $safe : $model->id) . '.pdf', $out];
     }
 
     /** Short alias for the View-page "PDF" button. */

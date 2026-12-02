@@ -297,7 +297,11 @@ class SiteController extends BaseController
         }
 
         // Try common developer landing pages in priority order
+        // Lead workers (Sales / Marketing) start on today's follow-ups, Accounts on
+        // invoices; everyone else on their own attendance.
         $fallbackRoutes = [
+            'lead/today',
+            'invoice/index',
             'attendance/my-attendance',
             'work-report/my-work-reports',
             'task/index',

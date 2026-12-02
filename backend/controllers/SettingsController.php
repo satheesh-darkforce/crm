@@ -382,15 +382,6 @@ class SettingsController extends Controller
     /** Turns common SMTP errors into plain advice. */
     private function explainSmtpError(string $msg): string
     {
-        $m = strtolower($msg);
-        return match (true) {
-            str_contains($m, '535') || str_contains($m, 'username and password not accepted') || str_contains($m, 'authentication')
-                => 'the server rejected the username or app password. For Gmail, use a 16-letter App Password, not your normal password.',
-            str_contains($m, 'connection could not be established') || str_contains($m, 'timed out') || str_contains($m, 'refused')
-                => 'could not reach the mail server. Check the server name and port (587 with TLS, or 465 with SSL).',
-            str_contains($m, 'certificate') || str_contains($m, 'ssl')
-                => 'the secure connection failed. Try port 587 with TLS.',
-            default => $msg,
-        };
+        return \backend\components\Mailbox::explainError($msg);
     }
 }

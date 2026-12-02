@@ -71,7 +71,7 @@ $datePicker = fn(string $name) => DatePicker::widget([
 
     <nav class="ui-tabs" aria-label="Lead lists">
         <?php foreach ($tabs as $route => $label): ?>
-            <?php if (UserAccess::checkAccess('lead/' . $route)): ?>
+            <?php if (UserAccess::showInMenu('lead/' . $route)): ?>
                 <?= Html::a($label, [$route], ['class' => $route === $listType ? 'active' : '', 'aria-current' => $route === $listType ? 'page' : null]) ?>
             <?php endif; ?>
         <?php endforeach; ?>
@@ -157,13 +157,12 @@ $datePicker = fn(string $name) => DatePicker::widget([
     <?php endif; ?>
 
     <div class="card border-0 shadow-sm">
-        <div class="table-responsive">
+        <div class="table-responsive lead-list-scroll">
             <table class="table list-table ui-table stack mb-0">
                 <thead class="table-light">
                 <tr>
                     <th style="width:40px">#</th>
                     <th>Client Name</th>
-                    <th>Project</th>
                     <th>Subject</th>
                     <?php if ($listType === 'index'): ?>
                         <th>Email &amp; Phone</th>
@@ -223,6 +222,7 @@ $datePicker = fn(string $name) => DatePicker::widget([
                                 <span class="ui-pill tone-<?= $scTone ?> ms-1" title="Lead score <?= $sc ?>/100 (<?= $scBand ?>)"><?= $sc ?></span>
                             <?php endif; ?>
                             <?php if ($lead->company_name): ?><div class="sub"><?= Html::encode($lead->company_name) ?></div><?php endif; ?>
+                            <?php if ($lead->title): ?><div class="sub" title="Project"><i class="fas fa-diagram-project me-1"></i><?= Html::encode($lead->title) ?></div><?php endif; ?>
                             <?php
                             $meta = [];
                             if ($lead->lead_source) { $meta[] = Html::encode(Lead::sourceOptions()[(int)$lead->lead_source] ?? ''); }
@@ -236,7 +236,6 @@ $datePicker = fn(string $name) => DatePicker::widget([
                                 </div>
                             <?php endif; ?>
                         </td>
-                        <td class="wrap" data-label="Project"><?= Html::encode($lead->title ?: '-') ?></td>
                         <td class="wrap" data-label="Subject"><?= Html::encode($lead->getNextSubject() ?: '-') ?></td>
                         <?php if ($listType === 'index'): ?>
                             <td class="small contact" data-label="Contact">

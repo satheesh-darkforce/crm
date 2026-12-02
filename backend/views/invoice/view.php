@@ -65,8 +65,13 @@ html, body, #invoice_div, #printdiv {
     }
 }
 </style>
+<meta name="csrf-param" content="<?= \yii\helpers\Html::encode($csrfParam) ?>">
+<meta name="csrf-token" content="<?= \yii\helpers\Html::encode($csrfToken) ?>">
 </head>
 <body>
+<?php foreach (['success' => 'success', 'warning' => 'warning', 'error' => 'danger'] as $fk => $fc): if ($fm = Yii::$app->session->getFlash($fk)): ?>
+<div class="action-bar"><div class="alert alert-<?= $fc ?> py-2 mb-0 w-100"><?= Html::encode($fm) ?></div></div>
+<?php endif; endforeach; ?>
 
 <!-- ── Action bar (Print / Download / Back / Confirm) ── -->
 <div class="action-bar">
@@ -93,6 +98,15 @@ html, body, #invoice_div, #printdiv {
     <?php if (!$isDraft && !$isCancelled && (int) $model->payment_status !== 2 && (int) $model->invoice_role === 1 && \common\components\UserAccess::checkAccess('invoice/create-receipt')): ?>
         <a href="<?= Url::to(['create-receipt', 'invoice_id' => $model->id]) ?>" class="btn btn-success btn-sm"><i class="bi bi-cash-coin"></i> Record payment</a>
     <?php endif; ?>
+    <?php if (!$isDraft && \common\components\UserAccess::checkAccess('mail/send')): ?>
+        <a href="<?= Url::to(['/mail/send', 'type' => 'invoice', 'id' => $model->id, 'purpose' => 'send']) ?>" class="btn btn-primary btn-sm"><i class="bi bi-envelope"></i> Email invoice</a>
+        <?php if (!$isCancelled && (int) $model->payment_status !== 2): ?>
+            <a href="<?= Url::to(['/mail/send', 'type' => 'invoice', 'id' => $model->id, 'purpose' => 'reminder']) ?>" class="btn btn-outline-warning btn-sm"><i class="bi bi-bell"></i> Send reminder</a>
+        <?php endif; ?>
+    <?php endif; ?>
+    <?php if (!$isDraft && !$isCancelled && (int) $model->payment_status === 2 && $model->client_id && \common\components\UserAccess::checkAccess('review/request')): ?>
+        <button type="button" class="btn btn-outline-success btn-sm" data-rv-request="<?= Url::to(['/review/request']) ?>" data-client="<?= (int) $model->client_id ?>" data-invoice="<?= (int) $model->id ?>"><i class="bi bi-star"></i> Ask for a review</button>
+    <?php endif; ?>
     <a href="<?= Url::to([$isProforma ? 'proforma' : 'index']) ?>" class="btn btn-outline-secondary btn-sm">
         <i class="bi bi-arrow-left"></i> Back
     </a>
@@ -104,6 +118,25 @@ html, body, #invoice_div, #printdiv {
     'imgBasePath' => $imgBasePath,
     'isPdf'       => false,
 ]) ?>
+
+<?php if (!$isDraft && \common\components\UserAccess::checkAccess('mail/send') && ($mails = \backend\models\EmailLog::forDocument('invoice', (int) $model->id, 10))): ?>
+<div class="action-bar mail-history d-block" style="margin-top:16px">
+    <div class="card">
+        <div class="card-header bg-white fw-semibold small"><i class="bi bi-clock-history me-1"></i> Emails sent for this invoice (<?= count($mails) ?>)</div>
+        <ul class="list-group list-group-flush small">
+            <?php foreach ($mails as $m): [$mst, $mtone] = $m->getStatusPill(); ?>
+            <li class="list-group-item d-flex gap-2 align-items-center">
+                <span class="flex-grow-1 text-truncate">
+                    <?= \common\components\UserAccess::checkAccess('mail/index') ? Html::a(Html::encode($m->subject), ['/mail/view', 'id' => $m->id], ['class' => 'text-reset fw-medium']) : Html::encode($m->subject) ?>
+                    <span class="text-muted d-block"><?= Html::encode($m->getPurposeLabel()) ?> · <?= Html::encode($m->to_email) ?> · <?= date('d M Y, h:i a', strtotime($m->created_at)) ?></span>
+                </span>
+                <span class="badge text-bg-<?= $mtone ?>"<?= $m->error ? ' title="' . Html::encode($m->error) . '"' : '' ?>><?= Html::encode($m->status === 'saved' ? 'Saved only' : $mst) ?></span>
+            </li>
+            <?php endforeach; ?>
+        </ul>
+    </div>
+</div>
+<?php endif; ?>
 
 
 <!-- Bootstrap 5 + SweetAlert2 -->
@@ -131,5 +164,6 @@ html, body, #invoice_div, #printdiv {
 }());
 
 </script>
+<script src="<?= Yii::$app->request->baseUrl ?>/js/review-admin.js?v=<?= @filemtime(Yii::getAlias('@webroot/js/review-admin.js')) ?: 1 ?>"></script>
 </body>
 </html>

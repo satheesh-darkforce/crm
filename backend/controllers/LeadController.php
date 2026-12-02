@@ -661,7 +661,9 @@ class LeadController extends Controller
     /** Converted / dropped lists: developers & clients only see leads they are involved in (Yii1). */
     private function scopeNonManagers(ActiveQuery $query): void
     {
-        if (!LeadAccess::isManager()) {
+        // Same rule as Manage Leads: whoever may see all leads (admins, Marketing)
+        // sees every converted / dropped lead; everyone else only their own.
+        if (!LeadAccess::canSeeAllLeads()) {
             $query->andWhere(LeadAccess::involvedCondition((int)Yii::$app->user->id));
         }
     }

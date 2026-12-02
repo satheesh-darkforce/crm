@@ -242,6 +242,24 @@ $menus = [
         ],
     ],
     [
+        'main_menu' => 'Reviews',
+        'menus' => [
+            ['menu_name' => 'Overview',                 'menu_path' => 'review/index'    ],
+            ['menu_name' => 'Feedback (list & view)',   'menu_path' => 'review/feedback' ],
+            ['menu_name' => 'Update status & notes',    'menu_path' => 'review/update'   ],
+            ['menu_name' => 'Export CSV',               'menu_path' => 'review/export'   ],
+            ['menu_name' => 'Review pages, link & QR',  'menu_path' => 'review/pages'    ],
+            ['menu_name' => 'Ask a client for a review','menu_path' => 'review/request'  ],
+        ],
+    ],
+    [
+        'main_menu' => 'Emails',
+        'menus' => [
+            ['menu_name' => 'Email invoices, quotations & reminders', 'menu_path' => 'mail/send'  ],
+            ['menu_name' => 'Mail history (list, view, attachments)', 'menu_path' => 'mail/index' ],
+        ],
+    ],
+    [
         'main_menu' => 'DC (Delivery Challan)',
         'menus' => [
             ['menu_name' => 'List',             'menu_path' => 'dc/index'                    ],
@@ -421,7 +439,7 @@ $presets = \backend\models\Developer::ACCESS_PRESETS;
     <div class="card border-0 shadow-sm mb-3">
         <div class="card-body py-3">
             <div class="fw-semibold mb-1"><i class="fas fa-wand-magic-sparkles text-primary me-1"></i>Quick start — pick a role</div>
-            <div class="small text-muted mb-2">Ticks the usual permissions for that job; adjust any box below, then Save. Everyone already has their own attendance, leave, permissions and holidays.</div>
+            <div class="small text-muted mb-2">Ticks the usual permissions for that job — click more than one to combine (e.g. Marketing + Sales). Adjust any box below, then Save. Everyone already has their own attendance, leave, permissions and holidays.</div>
             <div class="d-flex flex-wrap gap-2">
                 <?php foreach ($presets as $key => $preset): ?>
                 <button type="button" class="btn btn-sm btn-outline-primary js-apply-preset" data-preset="<?= $key ?>" title="<?= Html::encode($preset['hint']) ?>">
@@ -491,8 +509,12 @@ document.querySelectorAll('.js-apply-preset').forEach(function (btn) {
     btn.addEventListener('click', function () {
         var perms = PRESETS[btn.dataset.preset] || [];
         // Visible rows only — permissions for hidden modules are left as they are.
-        document.querySelectorAll('tr:not(.perm-hidden-module) .row-check').forEach(function (cb) { cb.checked = perms.indexOf(cb.value) !== -1; });
-        if (window.Swal) { Swal.fire({toast: true, position: 'top-end', icon: 'info', title: btn.textContent.trim() + ' permissions ticked — review and Save', showConfirmButton: false, timer: 2600}); }
+        // A role ADDS its permissions (so roles combine); "Clear all" unticks everything.
+        var clear = btn.dataset.preset === '';
+        document.querySelectorAll('tr:not(.perm-hidden-module) .row-check').forEach(function (cb) {
+            if (clear) { cb.checked = false; } else if (perms.indexOf(cb.value) !== -1) { cb.checked = true; }
+        });
+        if (window.Swal) { Swal.fire({toast: true, position: 'top-end', icon: 'info', title: clear ? 'All permissions cleared' : btn.textContent.trim() + ' permissions added — review and Save', showConfirmButton: false, timer: 2600}); }
     });
 });
 document.querySelector('.js-toggle-hidden').addEventListener('click', function () {

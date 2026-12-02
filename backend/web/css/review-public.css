@@ -1,0 +1,92 @@
+/* Public review page (from ReviewHub). --brand and --accent come from the review page settings. */
+:root {
+  --paper: #ffffff;
+  --ink: #12122a;
+  --ink-2: #55556e;
+  --line: #e3e3ec;
+  --tint: color-mix(in srgb, var(--accent) 10%, #fff);
+  --head: "Montserrat", "Segoe UI", Arial, sans-serif;
+  --body: "Poppins", "Segoe UI", Arial, sans-serif;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; min-height: 100vh;
+  background-color: var(--brand);
+  background-image:
+    linear-gradient(rgba(255,255,255,.06) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,255,255,.06) 1px, transparent 1px);
+  background-size: 28px 28px;
+  color: var(--ink); font-family: var(--body); font-size: 15px; line-height: 1.55;
+  padding: max(24px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(32px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+}
+.sheet { max-width: 460px; margin: 0 auto; background: var(--paper); border-radius: 10px; box-shadow: 0 24px 60px rgba(0,0,0,.3); overflow: hidden; }
+header { padding: 26px 24px 18px; text-align: center; border-bottom: 1px solid var(--line); }
+.logo { display: block; width: 190px; max-width: 70%; height: auto; margin: 0 auto 14px; }
+.wordmark { font-family: var(--head); font-weight: 800; font-size: 1.4rem; color: var(--brand); margin-bottom: 10px; }
+header h1 { font-family: var(--head); font-weight: 700; font-size: 1.2rem; line-height: 1.3; margin: 0; text-wrap: balance; }
+header p { margin: 6px 0 0; color: var(--ink-2); font-size: .9rem; }
+
+.steps { display: flex; justify-content: center; padding: 16px 24px 0; list-style: none; margin: 0; }
+.steps li { display: flex; align-items: center; gap: 8px; font-family: var(--head); font-size: .68rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: #9a9ab0; }
+.steps li + li::before { content: ""; width: 26px; height: 1px; background: var(--line); margin: 0 10px; }
+.steps .dot { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; border: 1.5px solid #cfcfdc; font-size: .72rem; letter-spacing: 0; background: #fff; }
+.steps li.on { color: var(--ink); }
+.steps li.on .dot { background: var(--brand); border-color: var(--brand); color: #fff; }
+.steps li.done .dot { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+main { padding: 20px 24px 26px; }
+form, form section, .finish { display: grid; gap: 12px; }
+form { gap: 22px; }
+.q { font-family: var(--head); font-weight: 700; font-size: .98rem; margin: 0; color: var(--ink); display: block; }
+.q small { display: block; font-family: var(--body); font-weight: 400; font-size: .82rem; color: var(--ink-2); margin-top: 2px; }
+.q small.inline { display: inline; }
+.center { text-align: center; }
+
+.stars { display: flex; justify-content: center; gap: 6px; }
+.star { appearance: none; border: 0; background: none; padding: 4px; cursor: pointer; line-height: 0; border-radius: 8px; }
+.star svg { width: 46px; height: 46px; display: block; }
+.star path { fill: #e6e6ef; stroke: #c9c9d8; stroke-width: 1; transition: fill .15s; }
+.star.lit path { fill: var(--accent); stroke: var(--accent); }
+.star:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.rate-label { text-align: center; min-height: 1.4em; margin: 0; font-weight: 500; }
+
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { appearance: none; cursor: pointer; font: 500 .86rem var(--body); padding: 8px 14px; border-radius: 999px; border: 1.5px solid var(--line); background: #fff; color: var(--ink); }
+.chip:hover { border-color: var(--accent); }
+.chip[aria-pressed="true"] { background: var(--brand); border-color: var(--brand); color: #fff; }
+.chip.svc[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); }
+.chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+textarea, input:not(.hp) { width: 100%; font: inherit; color: var(--ink); background: #fff; border: 1.5px solid var(--line); border-radius: 8px; padding: 11px 13px; }
+textarea { min-height: 120px; resize: vertical; }
+textarea:focus, input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.grid2 > div { display: grid; gap: 8px; min-width: 0; }
+.hp { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }
+.hint { margin: 0; font-size: .8rem; color: var(--ink-2); text-align: center; }
+
+.btn { display: flex; align-items: center; justify-content: center; width: 100%; padding: 15px 18px; border-radius: 8px; border: 0; cursor: pointer; font: 700 .98rem var(--head); text-decoration: none; background: var(--accent); color: #fff; }
+.btn:hover { filter: brightness(.93); }
+.btn:disabled { opacity: .6; cursor: wait; }
+.btn.ghost { background: #fff; color: var(--ink); border: 1.5px solid var(--line); }
+.btn:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
+
+.finish { text-align: center; }
+.badge { width: 64px; height: 64px; border-radius: 50%; margin: 0 auto; display: grid; place-items: center; background: var(--tint); color: var(--accent); }
+.badge svg { width: 30px; height: 30px; }
+.finish h2 { font-family: var(--head); font-size: 1.15rem; margin: 0; }
+.finish p { margin: 0; color: var(--ink-2); }
+.copybox { text-align: left; white-space: pre-wrap; word-break: break-word; border: 1.5px dashed #cfcfdc; border-radius: 8px; padding: 12px 14px; font-size: .88rem; user-select: all; -webkit-user-select: all; margin-bottom: 10px; }
+.small-link { color: var(--ink-2); font-size: .85rem; }
+
+footer { padding: 14px 24px 18px; border-top: 1px solid var(--line); text-align: center; font-size: .75rem; color: var(--ink-2); }
+.toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(20px + env(safe-area-inset-bottom)); background: #12122a; color: #fff; padding: 10px 16px; border-radius: 8px; font-size: .88rem; max-width: calc(100% - 32px); text-align: center; box-shadow: 0 8px 24px rgba(0,0,0,.3); }
+
+@media (max-width: 380px) {
+  .star svg { width: 40px; height: 40px; }
+  .steps .t { display: none; }
+  .grid2 { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

@@ -33,6 +33,10 @@ $can = [
     'delete'      => UserAccess::checkAccess('client/delete'),
     'invoice'     => UserAccess::checkAccess('invoice/create'),
     'quote'       => UserAccess::checkAccess('client-quotation/create'),
+    // Sections and money figures follow module access: no quotation / invoice rights,
+    // no quotation / invoice figures (e.g. Marketing sees the client's details and leads only).
+    'seeQuotes'   => UserAccess::checkAccess('client-quotation/index'),
+    'seeInvoices' => UserAccess::checkAccess('invoice/index'),
 ];
 $granted = array_filter(explode(',', (string)$model->access_permissions));
 // Invoices and quotations: 20 per page, each with its own page parameter (AJAX via ajax-pager.js).
@@ -54,6 +58,13 @@ $lastLabel = date('M Y', strtotime(date('Y-m-01') . ' -1 month'));
             </div>
         </div>
         <div class="ui-actions">
+            <?php if (UserAccess::checkAccess('mail/send')): ?>
+                <?= Html::a('<i class="fas fa-envelope me-1"></i>Email', ['/mail/send', 'type' => 'client', 'id' => $model->id], ['class' => 'btn btn-outline-primary btn-sm', 'encode' => false, 'title' => 'Write an email to this client (attach files if needed)']) ?>
+            <?php endif; ?>
+            <?php if (UserAccess::checkAccess('review/request')): ?>
+                <button type="button" class="btn btn-outline-success btn-sm" data-rv-request="<?= Url::to(['/review/request']) ?>" data-client="<?= (int) $model->id ?>"
+                        title="Send this client a personal review link"><i class="fas fa-star me-1"></i>Ask for a review</button>
+            <?php endif; ?>
             <?php if ($can['update']): ?>
                 <?= Html::a('<i class="fas fa-pen me-1"></i>Edit', ['update', 'id' => $model->id], ['class' => 'btn btn-outline-primary btn-sm', 'encode' => false]) ?>
             <?php endif; ?>
@@ -141,12 +152,18 @@ $lastLabel = date('M Y', strtotime(date('Y-m-01') . ' -1 month'));
         $openQ   = array_filter($quotes, fn($q) => in_array((int)$q->quote_status, [1, 2], true));
         $openVal = array_sum(array_map(fn($q) => (float)($q->grand_total ?: $q->estimation_cost), $openQ));
     ?>
+    <?php if ($can['seeQuotes'] || $can['seeInvoices']): ?>
     <div class="gd-stats">
+        <?php if ($can['seeQuotes']): ?>
         <div class="gd-stat"><span class="gd-stat-ic ic-blue"><i class="fas fa-file-signature"></i></span><span class="gd-stat-body"><span class="gd-stat-val"><?= count($quotes) ?> <small><?= count($openQ) ?> open</small></span><span class="gd-stat-lbl">Quotations · &#8377;<?= number_format($openVal, 0) ?> open</span></span></div>
+        <?php endif; ?>
+        <?php if ($can['seeInvoices']): ?>
         <div class="gd-stat"><span class="gd-stat-ic ic-purple"><i class="fas fa-receipt"></i></span><span class="gd-stat-body"><span class="gd-stat-val">&#8377;<?= number_format($billed, 0) ?></span><span class="gd-stat-lbl">Invoiced · <?= count($tax) ?> bill<?= count($tax) === 1 ? '' : 's' ?></span></span></div>
         <div class="gd-stat"><span class="gd-stat-ic ic-green"><i class="fas fa-circle-check"></i></span><span class="gd-stat-body"><span class="gd-stat-val">&#8377;<?= number_format($paid, 0) ?></span><span class="gd-stat-lbl">Received</span></span></div>
         <div class="gd-stat"><span class="gd-stat-ic ic-orange"><i class="fas fa-hourglass-half"></i></span><span class="gd-stat-body"><span class="gd-stat-val <?= $due > 0 ? 'text-danger' : '' ?>">&#8377;<?= number_format($due, 0) ?></span><span class="gd-stat-lbl">To collect</span></span></div>
+        <?php endif; ?>
     </div>
+    <?php endif; ?>
 
     <?php
     $linked = [];
@@ -161,6 +178,7 @@ $lastLabel = date('M Y', strtotime(date('Y-m-01') . ' -1 month'));
     <?= $this->render('@backend/views/_ui/_linked', ['items' => $linked, 'title' => 'Leads']) ?>
 
     <!-- Quotations -->
+    <?php if ($can['seeQuotes']): ?>
     <div class="card border-0 shadow-sm mb-3">
         <div class="card-header ui-section">
             <span>Quotations<?= $quotes ? ' (' . count($quotes) . ')' : '' ?></span>
@@ -189,6 +207,7 @@ $lastLabel = date('M Y', strtotime(date('Y-m-01') . ' -1 month'));
         </div>
         <?= $this->render('@backend/views/_ui/_pager', ['pagination' => $qPager, 'total' => count($quoteList), 'count' => count($qRows), 'noun' => 'quotations']) ?>
     </div>
+    <?php endif; /* seeQuotes */ ?>
     <?php else: ?>
     <!-- Working hours -->
     <div class="card border-0 shadow-sm mb-3">
@@ -286,11 +305,28 @@ $lastLabel = date('M Y', strtotime(date('Y-m-01') . ' -1 month'));
 
     <?php endif; /* simple: quotations | hours + domains */ ?>
 
-    <?php if ($simple): ?>
+    <?php if ($simple && ($can['seeQuotes'] || $can['seeInvoices'])): // activity lists quotes and payments ?>
+        <?php if (UserAccess::checkAccess('review/feedback') && ($clientReviews = \backend\models\ReviewSubmission::find()->where(['client_id' => $model->id])->orderBy(['id' => SORT_DESC])->limit(5)->all())): ?>
+        <div class="card border-0 shadow-sm mb-3">
+            <div class="card-header ui-section"><span><i class="fas fa-star text-warning me-2"></i>Reviews (<?= count($clientReviews) ?>)</span>
+                <?= Html::a('All <i class="fas fa-arrow-right ms-1"></i>', ['/review/feedback', 'client_id' => $model->id], ['class' => 'small', 'encode' => false]) ?></div>
+            <ul class="gd-list">
+                <?php foreach ($clientReviews as $cr): ?>
+                <li><span class="gd-li-main"><?= Html::a(\backend\components\Reviews::starsHtml((int) $cr->rating) . ' <span class="ms-1">' . Html::encode(mb_strimwidth((string) $cr->message ?: '(no message)', 0, 90, '…')) . '</span>', ['/review/view', 'id' => $cr->id], ['class' => 'gd-li-title', 'encode' => false]) ?>
+                    <span class="gd-li-sub"><?= date('d M Y', strtotime($cr->created_at)) ?><?= $cr->google_clicked ? ' · posted on Google' : '' ?></span></span>
+                    <span class="gd-li-side"><span class="ui-pill tone-<?= \backend\components\Reviews::STATUS_TONES[$cr->status] ?? 'neutral' ?>"><?= Html::encode($cr->getStatusLabel()) ?></span></span></li>
+                <?php endforeach; ?>
+            </ul>
+        </div>
+        <?php endif; ?>
+        <?php if (UserAccess::checkAccess('mail/send') && ($clientMails = \backend\models\EmailLog::find()->where(['client_id' => $model->id])->orderBy(['id' => SORT_DESC])->limit(5)->all())): ?>
+            <?= $this->render('@backend/views/mail/_history', ['items' => $clientMails, 'title' => 'Recent emails', 'allUrl' => ['/mail/index', 'client_id' => $model->id]]) ?>
+        <?php endif; ?>
         <?= $this->render('@backend/views/_ui/_timeline', ['items' => \backend\components\SalesFlow::timeline((int) $model->id), 'title' => 'Activity']) ?>
     <?php endif; ?>
 
     <!-- Invoices -->
+    <?php if ($can['seeInvoices']): ?>
     <div class="card border-0 shadow-sm">
         <div class="card-header ui-section">
             <span>Invoices<?= $invoices ? ' (' . count($invoices) . ')' : '' ?></span>
@@ -342,8 +378,10 @@ $lastLabel = date('M Y', strtotime(date('Y-m-01') . ' -1 month'));
         </div>
         <?= $this->render('@backend/views/_ui/_pager', ['pagination' => $invPager, 'total' => count($invoices), 'count' => count($invRows), 'noun' => 'invoices']) ?>
     </div>
+    <?php endif; /* seeInvoices */ ?>
 
     <?php if ($can['reset']): ?>
         <?= $this->render('_reset-password-modal') ?>
     <?php endif; ?>
 </div>
+<?php $this->registerJsFile('@web/js/review-admin.js?v=' . (@filemtime(Yii::getAlias('@webroot/js/review-admin.js')) ?: 1), ['position' => \yii\web\View::POS_END]); ?>

@@ -113,6 +113,7 @@ $navGroupMap = [
     'dc'                    => 'nav-quotation',
     'delivery-product'      => 'nav-quotation',
     'product'               => 'nav-products',
+    'review'                => 'nav-reviews',
     'quotation'             => 'nav-quotation',
     'po'                    => 'nav-po',
     'po-dashboard'          => 'nav-po',
@@ -193,7 +194,8 @@ $navAria   = fn(string $id): string => $id === $activeNav ? 'true' : 'false';
     // are left out. Nothing is deleted — see HIDDEN_MODULES.md.
     $navBlocks       = [];
     $navHiddenRoutes = Yii::$app->params['sidebar.hiddenRoutes'] ?? [];
-    $nav = fn(string $route): bool => !in_array($route, $navHiddenRoutes, true) && $ca($route);
+    // showInMenu = has access, minus personal "my …" pages for admins / sub-admins.
+    $nav = fn(string $route): bool => !in_array($route, $navHiddenRoutes, true) && \common\components\UserAccess::showInMenu($route);
     ?>
     <?php ob_start(); ?>
     <!-- 1. Dashboard -->
@@ -242,6 +244,32 @@ $navAria   = fn(string $id): string => $id === $activeNav ? 'true' : 'false';
     </div>
     <?php endif; ?>
     <?php $navBlocks['products'] = ob_get_clean(); ?>
+
+    <?php ob_start(); ?>
+    <!-- 2c. Customer reviews (ReviewHub) -->
+    <?php if ($nav('review/index') || $nav('review/feedback') || $nav('review/pages')):
+        $openComplaints = $nav('review/feedback') ? (int) \backend\models\ReviewSubmission::find()->where(['<', 'rating', \backend\components\Reviews::HAPPY_FROM])->andWhere(['<>', 'status', 'resolved'])->count() : 0; ?>
+    <a class="nav-group-toggle" data-bs-toggle="collapse" href="#nav-reviews" aria-expanded="<?= $navAria('nav-reviews') ?>">
+        <span class="sidebar-icon"><i class="fas fa-star-half-stroke"></i></span> Reviews
+        <?php if ($openComplaints): ?><span class="badge bg-danger" title="Open complaints"><?= $openComplaints ?></span><?php endif; ?>
+        <span class="arrow"><i class="fas fa-caret-right"></i></span>
+    </a>
+    <div class="collapse nav-sublist <?= $navOpen('nav-reviews') ?>" id="nav-reviews">
+        <?php if ($nav('review/index')): ?><a class="nav-link" href="<?= \yii\helpers\Url::to(['/review/index']) ?>">Overview</a><?php endif; ?>
+        <?php if ($nav('review/feedback')): ?><a class="nav-link" href="<?= \yii\helpers\Url::to(['/review/feedback']) ?>">Feedback<?php if ($openComplaints): ?> <span class="badge bg-danger"><?= $openComplaints ?></span><?php endif; ?></a><?php endif; ?>
+        <?php if ($nav('review/pages')): ?><a class="nav-link" href="<?= \yii\helpers\Url::to(['/review/pages']) ?>">Review link &amp; QR</a><?php endif; ?>
+    </div>
+    <?php endif; ?>
+    <?php $navBlocks['reviews'] = ob_get_clean(); ?>
+
+    <?php ob_start(); ?>
+    <!-- 2d. Mail history (invoice / quotation emails, reminders) -->
+    <?php if ($nav('mail/index')): ?>
+    <a class="nav-link" href="<?= \yii\helpers\Url::to(['/mail/index']) ?>">
+        <span class="sidebar-icon"><i class="fas fa-envelope"></i></span> Mail history
+    </a>
+    <?php endif; ?>
+    <?php $navBlocks['mail'] = ob_get_clean(); ?>
 
     <?php ob_start(); ?>
     <!-- 3. Projects -->
@@ -939,7 +967,7 @@ $navAria   = fn(string $id): string => $id === $activeNav ? 'true' : 'false';
     $gdModules = [
         'lead' => ['Leads', '/lead/index'], 'lead-followers' => ['Leads', '/lead/index'],
         'client' => ['Clients', '/client/index'], 'client-quotation' => ['Quotations', '/client-quotation/index'],
-        'invoice' => ['Invoices', '/invoice/index'], 'product' => ['Products', '/product/index'],
+        'invoice' => ['Invoices', '/invoice/index'], 'product' => ['Products', '/product/index'], 'review' => ['Reviews', '/review/index'],
         'developer' => ['Employees', '/developer/index'], 'employee' => ['Employees', '/developer/index'], 'user' => ['Users', '/user/index'],
         'attendance' => ['HR', '/attendance/index'], 'leave' => ['HR', '/leave/index'], 'holiday' => ['HR', '/holiday/index'],
         'permission' => ['HR', '/permission/index'], 'rfid-card' => ['HR', '/rfid-card/index'],

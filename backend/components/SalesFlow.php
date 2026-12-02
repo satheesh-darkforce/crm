@@ -283,6 +283,20 @@ class SalesFlow
                 }
             }
         }
+        if ($clientId && $can('review/feedback')) {
+            foreach (\backend\models\ReviewSubmission::find()->where(['client_id' => $clientId])->all() as $rv) {
+                $low = (int) $rv->rating < Reviews::HAPPY_FROM;
+                $add($rv->created_at, 'star', $low ? 'danger' : 'success', (int) $rv->rating . '★ ' . ($low ? 'complaint' : 'review') . ($rv->google_clicked ? ' · posted on Google' : ''),
+                    mb_strimwidth((string) $rv->message, 0, 120, '…'), Url::to(['/review/view', 'id' => $rv->id]));
+            }
+        }
+        if ($clientId && $can('mail/index')) {
+            foreach (\backend\models\EmailLog::find()->where(['client_id' => $clientId])->orderBy(['id' => SORT_DESC])->limit(20)->all() as $m) {
+                $add($m->created_at, $m->status === 'failed' ? 'triangle-exclamation' : 'envelope', $m->status === 'failed' ? 'danger' : ($m->status === 'saved' ? 'warning' : 'neutral'),
+                    'Email: ' . $m->subject, $m->getPurposeLabel() . ' · ' . $m->to_email . ($m->status === 'sent' ? '' : ' · ' . ($m->status === 'saved' ? 'not delivered (email not set up)' : 'failed')),
+                    Url::to(['/mail/view', 'id' => $m->id]));
+            }
+        }
         usort($ev, fn($a, $b) => $b['ts'] <=> $a['ts']);
         return array_slice($ev, 0, $limit);
     }
@@ -342,6 +356,12 @@ class SalesFlow
             foreach ($noQuote as $l) {
                 $out[] = ['ruler-combined', 'accent', 'Site visit done, no quotation yet — ' . $l->client_name, 'Send the quotation while the client is interested',
                           Url::to(['/lead/create-quotation', 'id' => $l->id]), 'Create quotation', 7];
+            }
+        }
+        if ($can('review/feedback')) {
+            foreach (\backend\models\ReviewSubmission::find()->where(['<', 'rating', Reviews::HAPPY_FROM])->andWhere(['status' => 'new'])->orderBy(['created_at' => SORT_ASC])->limit(3)->all() as $rv) {
+                $out[] = ['star', 'danger', (int) $rv->rating . '★ complaint — ' . ($rv->customer_name ?: 'customer'), mb_strimwidth((string) $rv->message, 0, 80, '…') . ' · call them back',
+                          Url::to(['/review/view', 'id' => $rv->id]), 'Follow up', 9];
             }
         }
         usort($out, fn($a, $b) => $b[6] <=> $a[6]);

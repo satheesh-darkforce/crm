@@ -88,6 +88,7 @@ class Developer extends ActiveRecord
     public static array $departments = [
         1 => 'Sales', 2 => 'Site Survey & Design', 3 => 'Admin', 4 => 'Accounts',
         5 => 'HR', 6 => 'Installation', 7 => 'Operations & Stores', 8 => 'Customer Support',
+        9 => 'Marketing',
     ];
     public static array $teams       = [1 => 'Office', 2 => 'Field / Installation'];
 
@@ -103,10 +104,13 @@ class Developer extends ActiveRecord
             'hint'  => 'Own & assigned leads, follow-ups, clients, quotations, product catalogue',
             'perms' => [
                 'lead/myleads', 'lead/assigned', 'lead/create', 'lead/update', 'lead/view', 'lead/changestatus', 'lead/addtoclient',
+                'lead/converted', 'lead/dropped',   // their own won / lost history (non-managers only see their own)
                 'leadfollowers/admin', 'leadfollowers/create', 'leadfollowers/update', 'leadfollowers/view', 'lead/changefollowupstatus', 'leadfollowers/viewattachments',
                 'client/admin', 'client/create', 'client/update', 'client/view',
                 'client-quotation/index', 'client-quotation/create', 'client-quotation/update', 'client-quotation/add-child',
                 'product/index',
+                'review/request', 'review/feedback',
+                'mail/send', 'mail/index',
             ],
         ],
         'accounts' => [
@@ -118,6 +122,19 @@ class Developer extends ActiveRecord
                 'invoicereceipt/admin', 'invoicereceipt/create', 'invoicereceipt/view', 'invoicereceipt/addreceipt', 'invoicereceipt/downloadinvoicepdf',
                 'client/admin', 'client/view', 'client-quotation/index', 'client-quotation/create-invoice', 'bankdetails/admin', 'bankdetails/view',
                 'product/index',
+                'mail/send', 'mail/index',
+            ],
+        ],
+        'marketing' => [
+            'label' => 'Marketing',
+            'hint'  => 'All leads and lead insights (sources, conversion), add & follow up leads, catalogue, clients view-only, customer reviews & complaints',
+            'perms' => [
+                'lead/admin', 'lead/create', 'lead/update', 'lead/view', 'lead/myleads', 'lead/changestatus',
+                'lead/converted', 'lead/dropped',
+                'leadfollowers/admin', 'leadfollowers/create', 'leadfollowers/update', 'leadfollowers/view', 'lead/changefollowupstatus', 'leadfollowers/viewattachments',
+                'client/admin', 'client/view',
+                'product/index',
+                'review/index', 'review/feedback', 'review/update', 'review/export', 'review/pages', 'review/request',
             ],
         ],
         'field' => [
@@ -133,6 +150,7 @@ class Developer extends ActiveRecord
         return match ($department) {
             1       => 'sales',
             4       => 'accounts',
+            9       => 'marketing',
             2, 6, 7 => 'field',
             default => null,
         };

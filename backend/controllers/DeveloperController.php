@@ -173,10 +173,14 @@ class DeveloperController extends Controller
             $developer->user_id = $user->user_id;
             $developer->status  = 1;
 
-            // Role & access preset chosen on the form (Developer::ACCESS_PRESETS).
-            $preset = (string)($post['access_preset'] ?? '');
-            if (isset(Developer::ACCESS_PRESETS[$preset])) {
-                $developer->access_permissions = implode(',', Developer::ACCESS_PRESETS[$preset]['perms']);
+            // Role & access chosen on the form (Developer::ACCESS_PRESETS) — one or more,
+            // e.g. Marketing + Sales; their permissions are combined.
+            $perms = [];
+            foreach ((array)($post['access_preset'] ?? []) as $preset) {
+                $perms = array_merge($perms, Developer::ACCESS_PRESETS[(string)$preset]['perms'] ?? []);
+            }
+            if ($perms) {
+                $developer->access_permissions = implode(',', array_values(array_unique($perms)));
             }
 
             // Emp code resolution. "Auto" = the field is blank, or still holds the

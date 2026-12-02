@@ -83,3 +83,8 @@
 .ui-page .lead-estimate .btn-link { padding: 0 .25rem; font-size: .82rem; }
 /* Client column keeps room for a full name ("Vikram Reddy") next to the wider status select */
 .ui-page .ui-table td.cell-title { min-width: 170px; }
+
+/* Lead lists: a wide table scrolls inside its card instead of widening the page.
+   Row menus use a fixed-position popper, so they are not clipped by this. */
+.table-responsive.lead-list-scroll { overflow-x: auto !important; position: relative; } /* relative: keeps absolutely positioned bits (visually-hidden labels) inside the scroll box */
+.ui-page .ui-table td[data-label="Subject"] { min-width: 140px; max-width: 220px; }

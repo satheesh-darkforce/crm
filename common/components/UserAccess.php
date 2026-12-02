@@ -607,6 +607,30 @@ class UserAccess
     }
 
     /**
+     * Personal ("my …") pages. Admins and sub-admins have the company-wide views
+     * (Manage Leads, Attendance, Leave Requests), so these are left out of their
+     * menus and tabs — they stay reachable by URL.
+     */
+    public const PERSONAL_ROUTES = [
+        'lead/my-leads', 'lead/assigned',
+        'attendance/my-attendance', 'attendance/verify-my-attendance',
+        'leave/my-requests',
+    ];
+
+    /** Whether a link to $route belongs in the current user's menus / tabs. */
+    public static function showInMenu(string $route): bool
+    {
+        if (!static::checkAccess($route)) {
+            return false;
+        }
+        $user = Yii::$app->user->identity;
+        if ($user && ($user->isAdmin() || $user->isSubAdmin()) && in_array($route, self::PERSONAL_ROUTES, true)) {
+            return false;
+        }
+        return true;
+    }
+
+    /**
      * Check if the current user has access to a given route.
      *
      * Mirrors Yii1 UserAccess::checkaccess() exactly:
@@ -697,6 +721,10 @@ class UserAccess
                 'product/remove-image',
                 'product/toggle-active',
             ],
+            // Reviews: the list opens the detail; managing pages covers create / edit / remove.
+            'review/feedback' => ['review/view'],
+            'review/pages'    => ['review/page-create', 'review/page-update', 'review/page-delete'],
+            'mail/index'      => ['mail/view', 'mail/attachment'],
             'product/categories' => [
                 'product/category-save',
                 'product/category-delete',

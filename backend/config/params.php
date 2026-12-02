@@ -11,12 +11,12 @@ return [
     // Sidebar (see HIDDEN_MODULES.md). Only the groups listed here are shown, in this
     // order; every other group stays in views/layouts/main.php and its routes keep
     // working. To bring one back, add its key (e.g. 'projects', 'amc', 'vendors').
-    'sidebar.groups' => ['dashboard', 'clients', 'products', 'quotations', 'invoices', 'employees', 'hr', 'leads', 'settings'],
+    'sidebar.groups' => ['dashboard', 'clients', 'products', 'quotations', 'invoices', 'reviews', 'mail', 'employees', 'hr', 'leads', 'settings'],
     // The same groups under section labels (old Green Divine admin style); '' = no label.
     // When set, this decides the order — keep it in step with sidebar.groups.
     'sidebar.sections' => [
         ''          => ['dashboard'],
-        'Sales'     => ['leads', 'clients', 'quotations', 'invoices'],
+        'Sales'     => ['leads', 'clients', 'quotations', 'invoices', 'reviews', 'mail'],
         'Catalogue' => ['products'],
         'Team'      => ['employees', 'hr'],
         'Settings'  => ['settings'],
