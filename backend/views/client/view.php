@@ -58,6 +58,9 @@ $lastLabel = date('M Y', strtotime(date('Y-m-01') . ' -1 month'));
             </div>
         </div>
         <div class="ui-actions">
+            <?php if (UserAccess::checkAccess('mail/send')): ?>
+                <?= Html::a('<i class="fas fa-envelope me-1"></i>Email', ['/mail/send', 'type' => 'client', 'id' => $model->id], ['class' => 'btn btn-outline-primary btn-sm', 'encode' => false, 'title' => 'Write an email to this client (attach files if needed)']) ?>
+            <?php endif; ?>
             <?php if (UserAccess::checkAccess('review/request')): ?>
                 <button type="button" class="btn btn-outline-success btn-sm" data-rv-request="<?= Url::to(['/review/request']) ?>" data-client="<?= (int) $model->id ?>"
                         title="Send this client a personal review link"><i class="fas fa-star me-1"></i>Ask for a review</button>
@@ -315,6 +318,9 @@ $lastLabel = date('M Y', strtotime(date('Y-m-01') . ' -1 month'));
                 <?php endforeach; ?>
             </ul>
         </div>
+        <?php endif; ?>
+        <?php if (UserAccess::checkAccess('mail/send') && ($clientMails = \backend\models\EmailLog::find()->where(['client_id' => $model->id])->orderBy(['id' => SORT_DESC])->limit(5)->all())): ?>
+            <?= $this->render('@backend/views/mail/_history', ['items' => $clientMails, 'title' => 'Recent emails', 'allUrl' => ['/mail/index', 'client_id' => $model->id]]) ?>
         <?php endif; ?>
         <?= $this->render('@backend/views/_ui/_timeline', ['items' => \backend\components\SalesFlow::timeline((int) $model->id), 'title' => 'Activity']) ?>
     <?php endif; ?>

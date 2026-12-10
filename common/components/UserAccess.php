@@ -735,6 +735,7 @@ class UserAccess
             // Reviews: the list opens the detail; managing pages covers create / edit / remove.
             'review/feedback' => ['review/view'],
             'review/pages'    => ['review/page-create', 'review/page-update', 'review/page-delete'],
+            'mail/index'      => ['mail/view', 'mail/attachment'],
             'product/categories' => [
                 'product/category-save',
                 'product/category-delete',

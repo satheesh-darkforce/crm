@@ -290,6 +290,13 @@ class SalesFlow
                     mb_strimwidth((string) $rv->message, 0, 120, '…'), Url::to(['/review/view', 'id' => $rv->id]));
             }
         }
+        if ($clientId && $can('mail/index')) {
+            foreach (\backend\models\EmailLog::find()->where(['client_id' => $clientId])->orderBy(['id' => SORT_DESC])->limit(20)->all() as $m) {
+                $add($m->created_at, $m->status === 'failed' ? 'triangle-exclamation' : 'envelope', $m->status === 'failed' ? 'danger' : ($m->status === 'saved' ? 'warning' : 'neutral'),
+                    'Email: ' . $m->subject, $m->getPurposeLabel() . ' · ' . $m->to_email . ($m->status === 'sent' ? '' : ' · ' . ($m->status === 'saved' ? 'not delivered (email not set up)' : 'failed')),
+                    Url::to(['/mail/view', 'id' => $m->id]));
+            }
+        }
         usort($ev, fn($a, $b) => $b['ts'] <=> $a['ts']);
         return array_slice($ev, 0, $limit);
     }

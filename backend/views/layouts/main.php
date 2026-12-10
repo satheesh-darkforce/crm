@@ -269,6 +269,15 @@ $navAria   = fn(string $id): string => $id === $activeNav ? 'true' : 'false';
     <?php $navBlocks['reviews'] = ob_get_clean(); ?>
 
     <?php ob_start(); ?>
+    <!-- 2d. Mail history (invoice / quotation emails, reminders) -->
+    <?php if ($nav('mail/index')): ?>
+    <a class="nav-link" href="<?= \yii\helpers\Url::to(['/mail/index']) ?>">
+        <span class="sidebar-icon"><i class="fas fa-envelope"></i></span> Mail history
+    </a>
+    <?php endif; ?>
+    <?php $navBlocks['mail'] = ob_get_clean(); ?>
+
+    <?php ob_start(); ?>
     <!-- 3. Projects -->
     <?php if ($nav('project/index') || $nav('project/create')): ?>
     <a class="nav-group-toggle" data-bs-toggle="collapse" href="#nav-projects" aria-expanded="<?= $navAria('nav-projects') ?>">

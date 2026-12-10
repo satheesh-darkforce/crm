@@ -508,15 +508,21 @@ class InvoiceController extends Controller
 
     public function actionDownloadPdf(int $id)
     {
-        $invoice = $this->findModel($id);
-        $this->layout = false;
+        [$fileName, $pdfContent] = $this->pdfFor($this->findModel($id));
+        return Yii::$app->response->sendContentAsFile($pdfContent, $fileName, ['mimeType' => 'application/pdf']);
+    }
 
+    /**
+     * The invoice PDF as [file name, bytes] — used by Download PDF and by email attachments.
+     * File name matches Yii1: "INV-NO - date - client (title).pdf".
+     */
+    public function pdfFor(Invoice $invoice): array
+    {
         $html = $this->renderPartial('print', [
             'model' => $invoice,
             'isPdf' => true,
         ]);
 
-        // Build filename matching Yii1: "INV-NO / date / client (title).pdf"
         $clientName = '';
         if ($invoice->client) {
             $clientName = $invoice->client->company_name
@@ -525,7 +531,7 @@ class InvoiceController extends Controller
         $fileName = $invoice->invoice_no
             . ' / ' . date('Y-m-d', strtotime($invoice->invoice_date))
             . ' / ' . mb_substr($clientName, 0, 50)
-            . ' (' . mb_substr($invoice->title, 0, 100) . ')';
+            . ' (' . mb_substr((string) $invoice->title, 0, 100) . ')';
 
         $tempDir = Yii::getAlias('@runtime/mpdf');
         if (!is_dir($tempDir)) {
@@ -541,17 +547,12 @@ class InvoiceController extends Controller
             'margin_top'    => 0,
             'margin_bottom' => 0,
         ]);
-
         $mpdf->WriteHTML($html);
-
-        // Use 'S' to get PDF as string, then send via Yii response to avoid "headers already sent"
         $pdfContent = $mpdf->Output($fileName . '.pdf', \Mpdf\Output\Destination::STRING_RETURN);
 
-        // Slashes, quotes and control characters are not allowed in a download name.
+        // Slashes, quotes and control characters are not allowed in a file name.
         $safeName = trim(preg_replace('~[/:*?"<>|\x00-\x1F' . preg_quote('\\', '~') . ']+~u', '-', $fileName), " -.");
-        return Yii::$app->response->sendContentAsFile($pdfContent, ($safeName !== '' ? $safeName : 'invoice-' . $invoice->id) . '.pdf', [
-            'mimeType' => 'application/pdf',
-        ]);
+        return [($safeName !== '' ? $safeName : 'invoice-' . $invoice->id) . '.pdf', $pdfContent];
     }
 
     public function actionCreate(): string|Response

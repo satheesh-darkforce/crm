@@ -97,6 +97,16 @@ $fmtStamp = static fn($d) => !empty($d) ? date('d M Y, h:i A', strtotime((string
                     <i class="fas fa-file-pdf me-1"></i> Download PDF
                 </a>
             <?php endif; ?>
+            <?php if (UserAccess::checkAccess('mail/send') && !$isCancelled): ?>
+                <a class="btn btn-sm btn-primary" href="<?= Url::to(['/mail/send', 'type' => 'quotation', 'id' => $model->id, 'purpose' => 'send']) ?>">
+                    <i class="fas fa-envelope me-1"></i> Email quotation
+                </a>
+                <?php if (!$isCompleted): ?>
+                    <a class="btn btn-sm btn-outline-primary bg-white" href="<?= Url::to(['/mail/send', 'type' => 'quotation', 'id' => $model->id, 'purpose' => 'follow_up']) ?>">
+                        <i class="fas fa-bell me-1"></i> Follow-up
+                    </a>
+                <?php endif; ?>
+            <?php endif; ?>
             <?php if (!$simple && UserAccess::checkAccess('client-quotation/add-child') && !$isCancelled && !$isCompleted): ?>
                 <button type="button" class="btn btn-sm btn-warning text-dark" data-bs-toggle="modal" data-bs-target="#addChildModal">
                     <i class="fas fa-plus me-1"></i> Add Revision
@@ -164,6 +174,9 @@ $fmtStamp = static fn($d) => !empty($d) ? date('d M Y, h:i A', strtotime((string
     }
     ?>
     <?= $this->render('@backend/views/_ui/_linked', ['items' => $linked]) ?>
+    <?php if (UserAccess::checkAccess('mail/send') && ($mails = \backend\models\EmailLog::forDocument('quotation', (int) $model->id, 10))): ?>
+        <?= $this->render('@backend/views/mail/_history', ['items' => $mails, 'title' => 'Emails sent']) ?>
+    <?php endif; ?>
 
     <!-- Quotation Info ──────────────────────────────────────────────────── -->
     <div class="cq-section">

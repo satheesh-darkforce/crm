@@ -253,6 +253,13 @@ $menus = [
         ],
     ],
     [
+        'main_menu' => 'Emails',
+        'menus' => [
+            ['menu_name' => 'Email invoices, quotations & reminders', 'menu_path' => 'mail/send'  ],
+            ['menu_name' => 'Mail history (list, view, attachments)', 'menu_path' => 'mail/index' ],
+        ],
+    ],
+    [
         'main_menu' => 'DC (Delivery Challan)',
         'menus' => [
             ['menu_name' => 'List',             'menu_path' => 'dc/index'                    ],

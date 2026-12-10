@@ -110,6 +110,7 @@ class Developer extends ActiveRecord
                 'client-quotation/index', 'client-quotation/create', 'client-quotation/update', 'client-quotation/add-child',
                 'product/index',
                 'review/request', 'review/feedback',
+                'mail/send', 'mail/index',
             ],
         ],
         'accounts' => [
@@ -121,6 +122,19 @@ class Developer extends ActiveRecord
                 'invoicereceipt/admin', 'invoicereceipt/create', 'invoicereceipt/view', 'invoicereceipt/addreceipt', 'invoicereceipt/downloadinvoicepdf',
                 'client/admin', 'client/view', 'client-quotation/index', 'client-quotation/create-invoice', 'bankdetails/admin', 'bankdetails/view',
                 'product/index',
+                'mail/send', 'mail/index',
+            ],
+        ],
+        'marketing' => [
+            'label' => 'Marketing',
+            'hint'  => 'All leads and lead insights (sources, conversion), add & follow up leads, catalogue, clients view-only, customer reviews & complaints',
+            'perms' => [
+                'lead/admin', 'lead/create', 'lead/update', 'lead/view', 'lead/myleads', 'lead/changestatus',
+                'lead/converted', 'lead/dropped',
+                'leadfollowers/admin', 'leadfollowers/create', 'leadfollowers/update', 'leadfollowers/view', 'lead/changefollowupstatus', 'leadfollowers/viewattachments',
+                'client/admin', 'client/view',
+                'product/index',
+                'review/index', 'review/feedback', 'review/update', 'review/export', 'review/pages', 'review/request',
             ],
         ],
         'marketing' => [
