@@ -607,6 +607,30 @@ class UserAccess
     }
 
     /**
+     * Personal ("my …") pages. Admins and sub-admins have the company-wide views
+     * (Manage Leads, Attendance, Leave Requests), so these are left out of their
+     * menus and tabs — they stay reachable by URL.
+     */
+    public const PERSONAL_ROUTES = [
+        'lead/my-leads', 'lead/assigned',
+        'attendance/my-attendance', 'attendance/verify-my-attendance',
+        'leave/my-requests',
+    ];
+
+    /** Whether a link to $route belongs in the current user's menus / tabs. */
+    public static function showInMenu(string $route): bool
+    {
+        if (!static::checkAccess($route)) {
+            return false;
+        }
+        $user = Yii::$app->user->identity;
+        if ($user && ($user->isAdmin() || $user->isSubAdmin()) && in_array($route, self::PERSONAL_ROUTES, true)) {
+            return false;
+        }
+        return true;
+    }
+
+    /**
      * Check if the current user has access to a given route.
      *
      * Mirrors Yii1 UserAccess::checkaccess() exactly:
@@ -676,6 +700,7 @@ class UserAccess
             'lead/assigned' => [
                 'lead/view-assigned',
                 'lead/today',
+                'lead/board',
             ],
             'lead/update' => [
                 'lead/delete-attachment',
@@ -685,8 +710,17 @@ class UserAccess
             // Smart lead helpers: duplicate check + value estimate on the form,
             // the Today board for anyone who works leads, insights with the full list.
             'lead/create' => ['lead/check-duplicate', 'lead/estimate'],
-            'lead/index' => ['lead/today', 'lead/insights'],
-            'lead/my-leads' => ['lead/today'],
+            'lead/index' => ['lead/today', 'lead/insights', 'lead/board', 'lead/projects'],
+            // Stage view / list stage changes and the Projects board come with
+            // the lead status permission and the converted list respectively.
+            'lead/change-status' => ['lead/change-stage', 'lead/change-project-stage'],
+            // WhatsApp chat on a lead: whoever may open the lead may chat on it.
+            'lead/view'          => ['whatsapp/chat', 'whatsapp/send', 'whatsapp/poll'],
+            'lead/view-assigned' => ['whatsapp/chat', 'whatsapp/send', 'whatsapp/poll'],
+            // WhatsApp connection test lives on the Company Settings screen.
+            'settings/company'   => ['settings/test-whatsapp'],
+            'lead/converted'     => ['lead/projects'],
+            'lead/my-leads' => ['lead/today', 'lead/board'],
             // Product catalogue: the list includes the detail page and the
             // picker search; editing includes removing the product image.
             'product/index' => [
@@ -695,8 +729,12 @@ class UserAccess
             ],
             'product/update' => [
                 'product/remove-image',
+                'product/main-image',
                 'product/toggle-active',
             ],
+            // Reviews: the list opens the detail; managing pages covers create / edit / remove.
+            'review/feedback' => ['review/view'],
+            'review/pages'    => ['review/page-create', 'review/page-update', 'review/page-delete'],
             'product/categories' => [
                 'product/category-save',
                 'product/category-delete',

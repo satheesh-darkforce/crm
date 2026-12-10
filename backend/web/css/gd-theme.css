@@ -978,3 +978,12 @@ a.gd-linked-chip:hover { border-color: var(--gd-primary); box-shadow: 0 2px 8px 
 .gd-account-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: .25rem 1rem; margin-bottom: .75rem; font-weight: 500; color: var(--gd-text-strong); }
 .gd-account-head i { color: var(--gd-primary); }
 
+
+/* ═══ Reviews module ═══════════════════════════════════════════════ */
+.rv-stars { white-space: nowrap; color: #f5b301; font-size: .85rem; letter-spacing: 1px; }
+.rv-stars .low.fas { color: var(--gd-danger); }
+.rv-stars .far { color: #d4d7de; }
+.gd-bar-track span.rv-low { background: linear-gradient(90deg, var(--gd-danger), #ff8a8d); }
+.rv-qr { padding: 10px; background: #fff; border: 1px solid var(--gd-border); border-radius: 10px; line-height: 0; }
+.rv-qr img, .rv-qr canvas { width: 180px !important; height: 180px !important; }
+#sidebar [href="#nav-reviews"] { --gd-ico: #e8a317; }

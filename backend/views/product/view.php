@@ -106,9 +106,30 @@ $audit   = function (?string $at, ?int $by) use ($f) {
 
         <div class="col-lg-4">
             <div class="card border-0 shadow-sm mb-3">
-                <div class="card-header ui-section">Image</div>
+                <?php $images = $model->images; ?>
+                <div class="card-header ui-section">Images<?= count($images) > 1 ? ' <span class="text-muted small">(' . count($images) . ')</span>' : '' ?></div>
                 <div class="card-body text-center">
-                    <?php if ($model->image): ?>
+                    <?php if ($images): ?>
+                        <img class="p-image" id="p-main-image" src="<?= Html::encode($images[0]->url) ?>" alt="<?= Html::encode($model->item_name) ?>">
+                        <?php if (count($images) > 1): ?>
+                            <div class="p-gallery-thumbs">
+                                <?php foreach ($images as $n => $img): ?>
+                                    <a href="<?= Html::encode($img->url) ?>" class="<?= $n === 0 ? 'active' : '' ?>" data-gallery-thumb aria-label="Show image <?= $n + 1 ?>">
+                                        <img src="<?= Html::encode($img->url) ?>" alt="" loading="lazy">
+                                    </a>
+                                <?php endforeach; ?>
+                            </div>
+                            <?php $this->registerJs(<<<'JS'
+document.querySelectorAll('[data-gallery-thumb]').forEach(function (a) {
+    a.addEventListener('click', function (e) {
+        e.preventDefault();
+        document.getElementById('p-main-image').src = a.getAttribute('href');
+        document.querySelectorAll('[data-gallery-thumb]').forEach(function (x) { x.classList.toggle('active', x === a); });
+    });
+});
+JS); ?>
+                        <?php endif; ?>
+                    <?php elseif ($model->image): ?>
                         <img class="p-image" src="<?= Html::encode(Yii::getAlias('@web') . $model->image) ?>" alt="<?= Html::encode($model->item_name) ?>">
                     <?php else: ?>
                         <div class="p-image-empty"><i class="fas fa-image fa-2x"></i><span>No image</span></div>

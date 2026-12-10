@@ -38,6 +38,7 @@ use yii\db\ActiveRecord;
  * @property int         $status            1 = live, 0 = removed (soft delete)
  *
  * @property ProductCategory|null $category
+ * @property ProductImage[]       $images
  */
 class Product extends ActiveRecord
 {
@@ -47,6 +48,9 @@ class Product extends ActiveRecord
     const TYPE_SERVICE = 2;
 
     const GST_RATES = ['0', '5', '12', '18', '28'];
+
+    /** Most images one product may have. */
+    const MAX_IMAGES = 10;
 
     /** Form inputs for the repeater / list fields (stored as JSON). */
     public array $featureList = [];
@@ -328,6 +332,40 @@ class Product extends ActiveRecord
     public function getCategory(): ActiveQuery
     {
         return $this->hasOne(ProductCategory::class, ['id' => 'category_id']);
+    }
+
+    /** All images, main image first. */
+    public function getImages(): ActiveQuery
+    {
+        return $this->hasMany(ProductImage::class, ['product_id' => 'id'])->orderBy(['sort_order' => SORT_ASC, 'id' => SORT_ASC]);
+    }
+
+    /**
+     * Products for the quotation PDF's Products page: each id once, in the given
+     * order, with images and category loaded. Unknown ids are skipped.
+     *
+     * @param array $ids product ids (may repeat, may contain blanks)
+     * @return self[]
+     */
+    public static function listForPdf(array $ids): array
+    {
+        $ids = array_values(array_unique(array_filter(array_map('intval', array_filter($ids, 'is_scalar')), fn($id) => $id > 0)));
+        if (!$ids) {
+            return [];
+        }
+        $byId = self::find()->with(['images', 'category'])->where(['id' => $ids])->indexBy('id')->all();
+        return array_values(array_filter(array_map(fn(int $id) => $byId[$id] ?? null, $ids)));
+    }
+
+    /** Copy the first gallery image into the legacy `image` column (lists, challans). */
+    public function syncMainImage(): void
+    {
+        $first = ProductImage::find()->select('image')->where(['product_id' => $this->id])
+            ->orderBy(['sort_order' => SORT_ASC, 'id' => SORT_ASC])->scalar();
+        $first = $first === false ? null : $first;
+        if ($first !== $this->image) {
+            $this->updateAttributes(['image' => $first]);
+        }
     }
 
     public function isService(): bool

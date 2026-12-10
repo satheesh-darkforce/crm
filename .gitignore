@@ -110,3 +110,6 @@ desktop.ini
 *.tar
 *.tar.gz
 *.tgz
+
+# ReviewHub stand-alone app (local reference; the CRM has its own Reviews module)
+/review/

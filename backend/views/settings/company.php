@@ -14,7 +14,7 @@ use yii\bootstrap5\Html;
 use yii\helpers\Url;
 
 $this->title = 'Company Settings';
-$tab = in_array($tab, ['company', 'branding', 'email'], true) ? $tab : 'company';
+$tab = in_array($tab, ['company', 'branding', 'email', 'whatsapp'], true) ? $tab : 'company';
 
 // Current value: what was just typed (after an error), else the effective setting.
 $val = static function (string $key, string $companyField = null) use ($post) {
@@ -43,6 +43,11 @@ $hasPassword = Settings::has('smtp.password');
 $logoUrl     = Company::logoUrl();
 $letterhead  = Company::letterhead();
 $encryption  = $post !== null ? ($post['smtp_encryption'] ?? 'tls') : (string)Settings::get('smtp.encryption', 'tls');
+$waOn        = \backend\components\WhatsApp::isConfigured();
+$waHasToken  = Settings::has('wa.accessToken');
+$waHasSecret = Settings::has('wa.appSecret');
+$waWebhook   = Url::to(['/whatsapp-webhook/index'], true);
+$waIsLocal   = (bool)preg_match('#^https?://(localhost|127\.|192\.168\.|10\.)#', $waWebhook);
 ?>
 <style>
 .cs-tabs .nav-link{font-size:.88rem;font-weight:500;color:var(--app-text-muted)}
@@ -75,11 +80,12 @@ $encryption  = $post !== null ? ($post['smtp_encryption'] ?? 'tls') : (string)Se
     <?php endif; ?>
 
     <ul class="nav nav-tabs cs-tabs mb-3" role="tablist">
-        <?php foreach (['company' => ['fa-building', 'Company details'], 'branding' => ['fa-image', 'Logo & letterhead'], 'email' => ['fa-envelope', 'Email (SMTP)']] as $key => [$icon, $label]): ?>
+        <?php foreach (['company' => ['fas fa-building', 'Company details'], 'branding' => ['fas fa-image', 'Logo & letterhead'], 'email' => ['fas fa-envelope', 'Email (SMTP)'], 'whatsapp' => ['fab fa-whatsapp', 'WhatsApp']] as $key => [$icon, $label]): ?>
         <li class="nav-item" role="presentation">
             <button class="nav-link <?= $tab === $key ? 'active' : '' ?>" data-bs-toggle="tab" data-bs-target="#cs-<?= $key ?>" type="button" role="tab" data-tab="<?= $key ?>">
-                <i class="fas <?= $icon ?> me-1"></i><?= $label ?>
+                <i class="<?= $icon ?> me-1"></i><?= $label ?>
                 <?php if ($key === 'email'): ?><span class="cs-status <?= $smtpOn ? 'on' : 'off' ?> ms-1"><?= $smtpOn ? 'On' : 'Off' ?></span><?php endif; ?>
+                <?php if ($key === 'whatsapp'): ?><span class="cs-status <?= $waOn ? 'on' : 'off' ?> ms-1"><?= $waOn ? 'On' : 'Off' ?></span><?php endif; ?>
             </button>
         </li>
         <?php endforeach; ?>
@@ -214,6 +220,86 @@ $encryption  = $post !== null ? ($post['smtp_encryption'] ?? 'tls') : (string)Se
                     </div>
                 </div>
             </div>
+
+            <!-- WhatsApp (Cloud API) -->
+            <div class="tab-pane fade <?= $tab === 'whatsapp' ? 'show active' : '' ?>" id="cs-whatsapp" role="tabpanel">
+                <div class="row g-3" style="max-width:1100px">
+                    <div class="col-lg-7">
+                        <div class="cs-card p-3 p-md-4">
+                            <div class="d-flex justify-content-between align-items-center mb-3">
+                                <div class="fw-semibold"><i class="fab fa-whatsapp text-success me-1"></i>WhatsApp Business (Cloud API)</div>
+                                <span class="cs-status <?= $waOn ? 'on' : 'off' ?>"><i class="fas fa-circle" style="font-size:.5rem"></i><?= $waOn ? 'Connected — chats open inside the CRM' : 'Not connected — WhatsApp opens in a new tab' ?></span>
+                            </div>
+
+                            <div class="cs-section">Your number</div>
+                            <div class="row g-3">
+                                <div class="col-md-6"><?= $input('wa.phoneNumberId', 'Phone Number ID', ['mono' => true, 'max' => 32, 'placeholder' => '123456789012345', 'hint' => 'WhatsApp → API Setup → "Phone number ID".']) ?></div>
+                                <div class="col-md-6"><?= $input('wa.businessAccountId', 'WhatsApp Business Account ID', ['mono' => true, 'max' => 32, 'placeholder' => '102030405060708', 'hint' => 'Same page, "WhatsApp Business Account ID". Needed for templates.']) ?></div>
+                                <div class="col-md-6"><?= $input('wa.displayNumber', 'Business number (for display)', ['type' => 'tel', 'max' => 20, 'placeholder' => '+91 98765 43210']) ?></div>
+                                <div class="col-md-3"><?= $input('wa.countryCode', 'Default country code', ['mono' => true, 'max' => 4, 'placeholder' => '91', 'hint' => 'Added to 10-digit numbers.']) ?></div>
+                                <div class="col-md-3"><?= $input('wa.apiVersion', 'API version', ['mono' => true, 'max' => 8, 'placeholder' => \backend\components\WhatsApp::DEFAULT_API_VERSION]) ?></div>
+                            </div>
+
+                            <div class="cs-section">Keys (stored encrypted)</div>
+                            <div class="row g-3">
+                                <?php foreach (['wa_accessToken' => ['Permanent access token', $waHasToken, 'EAAG… (System User token)'], 'wa_appSecret' => ['App secret', $waHasSecret, 'App → Settings → Basic → App secret']] as $field => [$label, $has, $ph]): ?>
+                                <div class="col-12">
+                                    <label class="form-label" for="s-<?= $field ?>"><?= $label ?></label>
+                                    <div class="input-group input-group-sm">
+                                        <input type="password" name="S[<?= $field ?>]" id="s-<?= $field ?>" class="form-control form-control-sm font-monospace js-secret" autocomplete="new-password"
+                                               placeholder="<?= $has ? '•••••••• saved' : Html::encode($ph) ?>">
+                                        <button type="button" class="btn btn-outline-secondary js-secret-toggle" data-target="s-<?= $field ?>" title="Show / hide" aria-label="Show <?= Html::encode(strtolower($label)) ?>"><i class="fas fa-eye"></i></button>
+                                    </div>
+                                    <div class="form-text"><?= $has ? '<i class="fas fa-lock text-success me-1"></i>Saved. Leave blank to keep it.' : 'Paste it here. It is never shown again after saving.' ?></div>
+                                    <?php if ($has): ?>
+                                    <div class="form-check mt-1">
+                                        <input class="form-check-input" type="checkbox" name="S[<?= $field ?>_clear]" value="1" id="s-<?= $field ?>-clear">
+                                        <label class="form-check-label small" for="s-<?= $field ?>-clear">Remove the saved <?= Html::encode(strtolower($label)) ?></label>
+                                    </div>
+                                    <?php endif; ?>
+                                </div>
+                                <?php endforeach; ?>
+                            </div>
+
+                            <div class="cs-section">Webhook (to receive replies)</div>
+                            <div class="row g-3">
+                                <div class="col-12">
+                                    <label class="form-label" for="s-wa-webhook">Callback URL</label>
+                                    <div class="input-group input-group-sm">
+                                        <input type="text" id="s-wa-webhook" class="form-control form-control-sm font-monospace" value="<?= Html::encode($waWebhook) ?>" readonly>
+                                        <button type="button" class="btn btn-outline-secondary js-copy" data-target="s-wa-webhook" title="Copy"><i class="fas fa-copy"></i></button>
+                                    </div>
+                                    <?php if ($waIsLocal): ?>
+                                    <div class="form-text text-warning"><i class="fas fa-triangle-exclamation me-1"></i>This is your local computer. Meta can only reach the live server's https:// address — set the webhook from there.</div>
+                                    <?php endif; ?>
+                                </div>
+                                <div class="col-12"><?= $input('wa.verifyToken', 'Verify token', ['mono' => true, 'max' => 64, 'placeholder' => 'Created automatically when you save', 'hint' => 'Paste the same value in Meta when adding the webhook.']) ?></div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-lg-5">
+                        <div class="cs-card p-3 mb-3">
+                            <div class="fw-semibold mb-2"><i class="fab fa-meta me-1 text-primary"></i>How to connect — step by step</div>
+                            <ol class="cs-steps">
+                                <li>Go to <a href="https://developers.facebook.com/apps" target="_blank" rel="noopener">developers.facebook.com/apps</a> → <strong>Create app</strong> → type <strong>Business</strong> → add the <strong>WhatsApp</strong> product. Link it to your Business portfolio.</li>
+                                <li>In <strong>WhatsApp → API Setup</strong>, add your business phone number and verify it with the SMS / call code.</li>
+                                <li>Copy the <strong>Phone number ID</strong> and <strong>WhatsApp Business Account ID</strong> into the fields here.</li>
+                                <li><a href="https://business.facebook.com/settings/system-users" target="_blank" rel="noopener">Business settings → System users</a>: add an <em>Admin</em> system user, assign the app and the WhatsApp account, then <strong>Generate token</strong> with <code>whatsapp_business_messaging</code> and <code>whatsapp_business_management</code>, expiry <strong>Never</strong>. Paste it as the access token.</li>
+                                <li><strong>App settings → Basic</strong>: copy the <strong>App secret</strong> here.</li>
+                                <li>Click <strong>Save settings</strong>, then <strong>Test connection</strong> below.</li>
+                                <li>On the live server: <strong>WhatsApp → Configuration → Webhook</strong> → paste the Callback URL and Verify token → <strong>Verify and save</strong> → subscribe to <strong>messages</strong>.</li>
+                                <li>In <a href="https://business.facebook.com/wa/manage/message-templates/" target="_blank" rel="noopener">WhatsApp Manager → Message templates</a>, create templates (e.g. quotation sent, follow-up, installation scheduled). Approved ones appear in the chat automatically.</li>
+                                <li>Add a payment method in WhatsApp Manager so business-started chats can be sent.</li>
+                            </ol>
+                        </div>
+                        <div class="cs-card p-3">
+                            <div class="fw-semibold mb-2"><i class="fas fa-plug me-1 text-success"></i>Test connection</div>
+                            <div class="small text-muted mb-2">Checks the <em>saved</em> number and token with WhatsApp — save first.</div>
+                            <button type="button" class="btn btn-success btn-sm" id="cs-wa-test-btn" <?= $waOn ? '' : 'disabled title="Save the Phone Number ID and token first"' ?>><i class="fab fa-whatsapp me-1"></i>Test connection</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
         </div>
 
         <div class="d-flex align-items-center gap-3 mt-3">
@@ -225,6 +311,9 @@ $encryption  = $post !== null ? ($post['smtp_encryption'] ?? 'tls') : (string)Se
     <form method="post" action="<?= Url::to(['test-email']) ?>" id="cs-test-form" class="d-none">
         <?= Html::hiddenInput(Yii::$app->request->csrfParam, Yii::$app->request->getCsrfToken()) ?>
         <input type="hidden" name="to" id="cs-test-to-hidden">
+    </form>
+    <form method="post" action="<?= Url::to(['test-whatsapp']) ?>" id="cs-wa-test-form" class="d-none">
+        <?= Html::hiddenInput(Yii::$app->request->csrfParam, Yii::$app->request->getCsrfToken()) ?>
     </form>
 </div>
 <?php
@@ -240,6 +329,28 @@ $this->registerJs(<<<'JS'
             var f = inp.files && inp.files[0], img = document.getElementById(inp.dataset.preview);
             if (f && img && /^image\/(png|jpeg)$/.test(f.type)) { img.src = URL.createObjectURL(f); }
         });
+    });
+    // WhatsApp: show / hide a key, copy the webhook URL, test the saved connection.
+    document.querySelectorAll('.js-secret-toggle').forEach(function (b) {
+        b.addEventListener('click', function () {
+            var inp = document.getElementById(b.dataset.target);
+            inp.type = inp.type === 'password' ? 'text' : 'password';
+        });
+    });
+    document.querySelectorAll('.js-copy').forEach(function (b) {
+        b.addEventListener('click', function () {
+            var inp = document.getElementById(b.dataset.target);
+            inp.select();
+            (navigator.clipboard ? navigator.clipboard.writeText(inp.value) : Promise.reject()).catch(function () { document.execCommand('copy'); });
+            b.innerHTML = '<i class="fas fa-check"></i>';
+            setTimeout(function () { b.innerHTML = '<i class="fas fa-copy"></i>'; }, 1500);
+        });
+    });
+    var waTest = document.getElementById('cs-wa-test-btn');
+    waTest && waTest.addEventListener('click', function () {
+        waTest.disabled = true;
+        waTest.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Testing…';
+        document.getElementById('cs-wa-test-form').submit();
     });
     // Provider presets.
     document.querySelectorAll('.js-smtp-preset').forEach(function (b) {

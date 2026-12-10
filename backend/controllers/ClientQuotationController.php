@@ -600,6 +600,15 @@ class ClientQuotationController extends Controller
             $mpdf = $this->createQuotationPdf();
             $this->writeQuotationCover($mpdf, $html);
 
+            // Page 2: the products picked on the form (not saved yet).
+            $rows     = Yii::$app->request->post('QuoteItems', []);
+            $products = \backend\models\Product::listForPdf(is_array($rows)
+                ? array_map(fn($r) => is_array($r) ? ($r['product_id'] ?? null) : null, $rows) : []);
+            if ($products) {
+                $this->addQuotationLetterheadPage($mpdf);
+                $mpdf->WriteHTML($this->renderPartial('_pdf_products', ['products' => $products]));
+            }
+
             $tempPdf = Yii::getAlias('@runtime') . '/form_' . uniqid() . '.pdf';
             $mpdf->Output($tempPdf, Destination::FILE);
             $tempFiles[] = $tempPdf;
@@ -669,6 +678,11 @@ class ClientQuotationController extends Controller
 
         $mpdf = $this->createQuotationPdf();
         $this->writeQuotationCover($mpdf, $html);
+        // Page 2: name and images of each catalogue product picked on the quote.
+        if ($latestQuote && ($products = $latestQuote->getQuotedProducts())) {
+            $this->addQuotationLetterheadPage($mpdf);
+            $mpdf->WriteHTML($this->renderPartial('_pdf_products', ['products' => $products]));
+        }
         // Item-based quote: add the items page (lines, GST summary, bank, terms).
         if ($latestQuote && $latestQuote->hasItems()) {
             $this->addQuotationLetterheadPage($mpdf);

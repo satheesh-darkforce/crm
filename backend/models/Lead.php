@@ -66,6 +66,8 @@ use yii\helpers\HtmlPurifier;
  * @property string $site_visit_date
  * @property int    $site_visit_by         Employee doing the site visit / meeting
  * @property int    $quotation_by          Employee preparing the quotation
+ * @property int|null    $project_stage      After conversion, see projectStageOptions()
+ * @property string|null $project_stage_date When project_stage last changed
  */
 class Lead extends ActiveRecord
 {
@@ -80,9 +82,33 @@ class Lead extends ActiveRecord
     const STATUS_ACTIVE   = 1;
     const STATUS_INACTIVE = 2;
 
+    /** Temperature, stored in `priority`. New = not qualified yet (the default for new leads). */
+    const PRIORITY_NEW    = 0;
     const PRIORITY_LOW    = 1;
     const PRIORITY_MEDIUM = 2;
     const PRIORITY_HIGH   = 3;
+
+    /**
+     * Lead stages (stage view / list): New Lead, Cold, Warm, Hot from the
+     * temperature while the lead is open, then Project Converted / Dropped
+     * from lead_status. See stageKey().
+     */
+    const STAGE_NEW       = 'new';
+    const STAGE_COLD      = 'cold';
+    const STAGE_WARM      = 'warm';
+    const STAGE_HOT       = 'hot';
+    const STAGE_CONVERTED = 'converted';
+    const STAGE_DROPPED   = 'dropped';
+    const STAGE_PRIORITY  = [self::STAGE_NEW => self::PRIORITY_NEW, self::STAGE_COLD => self::PRIORITY_LOW,
+                             self::STAGE_WARM => self::PRIORITY_MEDIUM, self::STAGE_HOT => self::PRIORITY_HIGH];
+
+    /** Project stages of a converted lead (`project_stage`). */
+    const PROJECT_CONFIRMATION    = 1;
+    const PROJECT_DISPATCHED      = 2;
+    const PROJECT_INSTALL_PLANNED = 3;
+    const PROJECT_INSTALLING      = 4;
+    const PROJECT_HANDOVER        = 5;
+    const PROJECT_CLOSED          = 6;
 
     const MODE_OTHER = 5;
 
@@ -180,7 +206,7 @@ class Lead extends ActiveRecord
             [['lead_value', 'expected_budget'], 'number', 'min' => 0, 'max' => 99999999.99,
                 'tooBig' => '{attribute} cannot exceed 99,999,999.99.', 'tooSmall' => '{attribute} cannot be negative.'],
             [['lead_value', 'expected_budget'], 'default', 'value' => 0],
-            [['priority'], 'default', 'value' => self::PRIORITY_LOW],
+            [['priority'], 'default', 'value' => self::PRIORITY_NEW],
             [['client_name', 'company_name', 'email', 'contact_no', 'contact_no2', 'country', 'contact_person_name',
               'contact_person_mobile', 'contact_person_email', 'title', 'subject', 'other_mode', 'industry', 'offering_service'],
                 'string', 'max' => 255],
@@ -470,10 +496,63 @@ class Lead extends ActiveRecord
         return array_slice(self::leadStatusOptions(), 0, 4, true);
     }
 
-    /** Lead temperature (stored in `priority`: Low = Cold, Medium = Warm, High = Hot). */
+    /** Lead temperature (stored in `priority`: New, Low = Cold, Medium = Warm, High = Hot). */
     public static function priorityOptions(): array
     {
-        return [self::PRIORITY_LOW => 'Cold', self::PRIORITY_MEDIUM => 'Warm', self::PRIORITY_HIGH => 'Hot'];
+        return [self::PRIORITY_NEW => 'New Lead', self::PRIORITY_LOW => 'Cold', self::PRIORITY_MEDIUM => 'Warm', self::PRIORITY_HIGH => 'Hot'];
+    }
+
+    // ── Stages (stage view, list) ────────────────────────────────────────────
+
+    public static function stageLabels(): array
+    {
+        return [
+            self::STAGE_NEW       => 'New Lead',
+            self::STAGE_COLD      => 'Cold',
+            self::STAGE_WARM      => 'Warm',
+            self::STAGE_HOT       => 'Hot',
+            self::STAGE_CONVERTED => 'Project Converted',
+            self::STAGE_DROPPED   => 'Dropped',
+        ];
+    }
+
+    public function stageKey(): string
+    {
+        $ls = (int)$this->lead_status;
+        if ($ls === self::LEAD_STATUS_CONVERTED) { return self::STAGE_CONVERTED; }
+        if ($ls === self::LEAD_STATUS_DROPPED)   { return self::STAGE_DROPPED; }
+        return array_search((int)$this->priority, self::STAGE_PRIORITY, true) ?: self::STAGE_NEW;
+    }
+
+    /**
+     * Stages a lead in $from may move to: open stages move freely (and to
+     * Converted / Dropped); Converted is final; Dropped can only be re-opened
+     * into an open stage by someone allowed to re-open.
+     */
+    public static function stageTargets(string $from, bool $canReopen): array
+    {
+        $open = array_keys(self::STAGE_PRIORITY);
+        if ($from === self::STAGE_CONVERTED) { return []; }
+        if ($from === self::STAGE_DROPPED)   { return $canReopen ? $open : []; }
+        return array_values(array_diff(array_keys(self::stageLabels()), [$from]));
+    }
+
+    public static function projectStageOptions(): array
+    {
+        return [
+            self::PROJECT_CONFIRMATION    => 'Project Confirmation',
+            self::PROJECT_DISPATCHED      => 'Material Dispatched',
+            self::PROJECT_INSTALL_PLANNED => 'Installation Scheduled',
+            self::PROJECT_INSTALLING      => 'Installation in Progress',
+            self::PROJECT_HANDOVER        => 'Client Handover',
+            self::PROJECT_CLOSED          => 'Project Closed',
+        ];
+    }
+
+    /** What a lead is called on cards and lists: the project, falling back to the subject / client. */
+    public function getProjectLabel(): string
+    {
+        return trim((string)($this->title ?: $this->subject ?: $this->client_name)) ?: 'Lead #' . $this->id;
     }
 
     public static function sourceOptions(): array

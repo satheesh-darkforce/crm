@@ -42,7 +42,14 @@ $row = function (string $label, $value, bool $raw = false) {
         <div class="ui-actions">
             <?php if ($dial = $lead->getDialNumber()): ?>
                 <?= Html::a('<i class="fas fa-phone me-1"></i>Call', 'tel:+' . $dial, ['class' => 'btn btn-outline-secondary btn-sm', 'encode' => false]) ?>
-                <?= Html::a('<i class="fab fa-whatsapp me-1"></i>WhatsApp', 'https://wa.me/' . $dial, ['class' => 'btn btn-outline-success btn-sm', 'encode' => false, 'target' => '_blank', 'rel' => 'noopener']) ?>
+                <?php if (UserAccess::checkAccess('whatsapp/chat')): ?>
+                    <?= Html::a('<i class="fab fa-whatsapp me-1"></i>WhatsApp', 'https://wa.me/' . $dial, [
+                        'class' => 'btn btn-outline-success btn-sm js-wa-open', 'encode' => false,
+                        'data-url' => Url::to(['/whatsapp/chat', 'lead' => $lead->id]),
+                    ]) ?>
+                <?php else: ?>
+                    <?= Html::a('<i class="fab fa-whatsapp me-1"></i>WhatsApp', 'https://wa.me/' . $dial, ['class' => 'btn btn-outline-success btn-sm', 'encode' => false, 'target' => '_blank', 'rel' => 'noopener']) ?>
+                <?php endif; ?>
             <?php endif; ?>
             <?php if (count($options) > 1): ?>
                 <div style="min-width:200px"><?= \kartik\select2\Select2::widget(['name' => 'lead_status', 'value' => $ls, 'data' => $options, 'size' => \kartik\select2\Select2::SMALL,
@@ -246,3 +253,5 @@ $row = function (string $label, $value, bool $raw = false) {
         </div>
     </div>
 </div>
+
+<?php if (\common\components\UserAccess::checkAccess('whatsapp/chat')): ?><?= $this->render('@backend/views/whatsapp/_drawer') ?><?php endif; ?>

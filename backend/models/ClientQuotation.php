@@ -191,6 +191,18 @@ class ClientQuotation extends ActiveRecord
         return $this->hasMany(ClientQuotationItem::class, ['quote_id' => 'id'])->orderBy(['sort_order' => SORT_ASC, 'id' => SORT_ASC]);
     }
 
+    /**
+     * Catalogue products picked on this quotation's lines, each once, in line order,
+     * with their images loaded (for the PDF's Products page). Products removed from
+     * the catalogue later are still included: the quotation already offered them.
+     *
+     * @return Product[]
+     */
+    public function getQuotedProducts(): array
+    {
+        return Product::listForPdf($this->getItems()->select('product_id')->column());
+    }
+
     public function getInvoice(): \yii\db\ActiveQuery
     {
         return $this->hasOne(Invoice::class, ['id' => 'invoice_id']);

@@ -20,6 +20,7 @@ class LeadAsset extends AssetBundle
     ];
     public $js = [
         'js/leads.js',
+        'js/whatsapp.js',
     ];
     public $depends = [
         PageUiAsset::class,
@@ -31,6 +32,7 @@ class LeadAsset extends AssetBundle
         static::register($view);
         $view->registerJsVar('leadUrls', [
             'status'   => Url::to(['/lead/change-status']),
+            'stage'    => Url::to(['/lead/change-stage']),
             'active'   => Url::to(['/lead/change-lead-status']),
             'followup' => Url::to(['/lead/change-followup-status']),
             'deleteAt' => Url::to(['/lead/delete-attachment']),

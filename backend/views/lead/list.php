@@ -23,21 +23,16 @@ $total      = $dataProvider->getTotalCount();
 $offset     = $pagination->getOffset();
 
 $isOpenList = in_array($listType, ['index', 'my-leads', 'assigned'], true);
-$canChange  = UserAccess::checkAccess('lead/change-status');
+$canChange  = UserAccess::checkAccess('lead/change-stage');
+$stageLbl   = Lead::stageLabels();
 $canToggle  = UserAccess::checkAccess('lead/change-lead-status');
 $canCreate  = UserAccess::checkAccess('lead/create');
 $canReopen  = LeadAccess::canReopen();
+$canQuickFu = UserAccess::checkAccess('lead-followers/create');
 $viewRoute  = $listType === 'assigned' ? 'view-assigned' : 'view';
 $hasFilters = count(array_filter($filters, fn($v) => $v !== '')) > 0;
 $dateLabel  = $listType === 'my-leads' ? 'Follow Up' : 'Attended';
 
-$tabs = [
-    'index'     => 'Manage Leads',
-    'my-leads'  => 'My Leads',
-    'assigned'  => 'Assigned Leads',
-    'converted' => 'Converted Leads',
-    'dropped'   => 'Dropped Leads',
-];
 $emptyText = [
     'index'     => 'New leads you add will appear here.',
     'my-leads'  => 'Leads you created or that are assigned to you will appear here.',
@@ -59,6 +54,9 @@ $datePicker = fn(string $name) => DatePicker::widget([
             <div class="ui-sub"><?= number_format($total) ?> lead<?= $total == 1 ? '' : 's' ?><?= $hasFilters ? ' matching your search' : '' ?></div>
         </div>
         <div class="ui-actions">
+            <?php if ($isOpenList && UserAccess::checkAccess('lead/board')): ?>
+                <?= $this->render('_view_toggle', ['active' => 'list', 'list' => $listType]) ?>
+            <?php endif; ?>
             <button class="btn btn-outline-secondary btn-sm" type="button" data-bs-toggle="collapse" data-bs-target="#lead-search"
                     aria-expanded="<?= $hasFilters ? 'true' : 'false' ?>" aria-controls="lead-search">
                 <i class="fas fa-search me-1"></i>Search<?php if ($hasFilters): ?> <span class="ui-count ms-1"><?= count(array_filter($filters, fn($v) => $v !== '')) ?></span><?php endif; ?>
@@ -69,21 +67,15 @@ $datePicker = fn(string $name) => DatePicker::widget([
         </div>
     </div>
 
-    <nav class="ui-tabs" aria-label="Lead lists">
-        <?php foreach ($tabs as $route => $label): ?>
-            <?php if (UserAccess::checkAccess('lead/' . $route)): ?>
-                <?= Html::a($label, [$route], ['class' => $route === $listType ? 'active' : '', 'aria-current' => $route === $listType ? 'page' : null]) ?>
-            <?php endif; ?>
-        <?php endforeach; ?>
-    </nav>
+    <?= $this->render('_tabs', ['active' => $listType]) ?>
 
     <div class="collapse <?= $hasFilters ? 'show' : '' ?>" id="lead-search">
         <div class="card border-0 shadow-sm mb-3">
             <div class="card-body py-3">
                 <form method="get" action="<?= Url::to([$listType]) ?>" class="row g-2 align-items-end">
-                    <?php foreach (['client_name' => ['Client Name', 'Name'], 'contact_no' => ['Contact No', 'Phone number'],
+                    <?php foreach (['title' => ['Project', 'Project name'], 'contact_no' => ['Contact No', 'Phone number'],
                                     'email' => ['Email', 'name@company.com'], 'country' => ['City', 'City'],
-                                    'contact_person_name' => ['Contact Person', 'Name'], 'title' => ['Project', 'Project title']] as $field => [$label, $ph]):
+                                    'contact_person_name' => ['Contact Person', 'Name']] as $field => [$label, $ph]):
                         if ($field === 'contact_person_name' && \backend\components\Crm::simple()) { continue; } ?>
                     <div class="col-lg-2 col-md-3 col-sm-6">
                         <label class="form-label small mb-1" for="lead-filter-<?= $field ?>"><?= $label ?></label>
@@ -99,13 +91,6 @@ $datePicker = fn(string $name) => DatePicker::widget([
                         <label class="form-label small mb-1" for="lead-filter-to_date"><?= $dateLabel ?> To</label>
                         <?= $datePicker('to_date') ?>
                     </div>
-                    <?php if ($isOpenList): ?>
-                    <div class="col-lg-2 col-md-3 col-sm-6">
-                        <label class="form-label small mb-1" for="lead-filter-lead_status">Lead Status</label>
-                        <?= Html::dropDownList('lead_status', $filters['lead_status'], Lead::openLeadStatusOptions(),
-                            ['class' => 'form-select form-select-sm', 'prompt' => 'All', 'id' => 'lead-filter-lead_status']) ?>
-                    </div>
-                    <?php endif; ?>
                     <div class="col-lg-2 col-md-3 col-sm-6">
                         <label class="form-label small mb-1" for="lead-filter-assigned_to">Assigned To</label>
                         <?= Select2::widget([
@@ -125,7 +110,7 @@ $datePicker = fn(string $name) => DatePicker::widget([
                         ]) ?>
                     </div>
                     <div class="col-lg-2 col-md-3 col-sm-6">
-                        <label class="form-label small mb-1" for="lead-filter-priority">Temperature</label>
+                        <label class="form-label small mb-1" for="lead-filter-priority">Stage</label>
                         <?= Html::dropDownList('priority', $filters['priority'], Lead::priorityOptions(),
                             ['class' => 'form-select form-select-sm', 'prompt' => 'All', 'id' => 'lead-filter-priority']) ?>
                     </div>
@@ -157,12 +142,11 @@ $datePicker = fn(string $name) => DatePicker::widget([
     <?php endif; ?>
 
     <div class="card border-0 shadow-sm">
-        <div class="table-responsive">
+        <div class="table-responsive lead-list-scroll">
             <table class="table list-table ui-table stack mb-0">
                 <thead class="table-light">
                 <tr>
                     <th style="width:40px">#</th>
-                    <th>Client Name</th>
                     <th>Project</th>
                     <th>Subject</th>
                     <?php if ($listType === 'index'): ?>
@@ -182,7 +166,7 @@ $datePicker = fn(string $name) => DatePicker::widget([
                     <?php elseif (in_array($listType, ['index', 'my-leads'], true)): ?>
                         <th>Owner</th>
                     <?php endif; ?>
-                    <th>Lead Status</th>
+                    <th>Stage</th>
                     <?php if ($listType === 'index'): ?>
                         <th>Status</th>
                     <?php endif; ?>
@@ -211,32 +195,26 @@ $datePicker = fn(string $name) => DatePicker::widget([
                 <?php foreach ($models as $i => $lead): /** @var Lead $lead */ ?>
                     <?php
                     $ls       = (int)$lead->lead_status;
-                    $options  = $canChange ? $lead->nextLeadStatusOptions($canReopen) : [];
+                    $stage    = $lead->stageKey();
+                    $targets  = $canChange ? Lead::stageTargets($stage, $canReopen) : [];
                     $isClosed = in_array($ls, [Lead::LEAD_STATUS_CONVERTED, Lead::LEAD_STATUS_DROPPED], true);
                     $state    = $isOpenList ? Lead::followUpState($lead->meeting_reported_date) : '';
+                    $project  = $lead->getProjectLabel();
                     ?>
                     <tr class="<?= $state ? 'fu-' . $state : '' ?>">
                         <td class="cell-num muted"><?= $offset + $i + 1 ?></td>
                         <td class="cell-title wrap">
-                            <?= Html::encode($lead->client_name ?: '-') ?>
+                            <i class="fas fa-diagram-project me-1 lb-proj-icon" aria-hidden="true"></i><?= Html::encode($project) ?>
                             <?php if ($isOpenList): $sc = \backend\components\LeadInsight::score($lead); [$scBand, $scTone] = \backend\components\LeadInsight::band($sc); ?>
                                 <span class="ui-pill tone-<?= $scTone ?> ms-1" title="Lead score <?= $sc ?>/100 (<?= $scBand ?>)"><?= $sc ?></span>
                             <?php endif; ?>
-                            <?php if ($lead->company_name): ?><div class="sub"><?= Html::encode($lead->company_name) ?></div><?php endif; ?>
                             <?php
                             $meta = [];
                             if ($lead->lead_source) { $meta[] = Html::encode(Lead::sourceOptions()[(int)$lead->lead_source] ?? ''); }
                             if ($lead->interests) { $meta[] = Html::encode(implode(', ', array_map(fn($c) => $c->name, $lead->interests))); }
                             ?>
-                            <?php if ($meta || (int)$lead->priority > Lead::PRIORITY_LOW): ?>
-                                <div class="sub">
-                                    <?php if ((int)$lead->priority === Lead::PRIORITY_HIGH): ?><span class="ui-pill tone-danger">Hot</span>
-                                    <?php elseif ((int)$lead->priority === Lead::PRIORITY_MEDIUM): ?><span class="ui-pill tone-warning">Warm</span><?php endif; ?>
-                                    <?= implode(' · ', $meta) ?>
-                                </div>
-                            <?php endif; ?>
+                            <?php if ($meta): ?><div class="sub"><?= implode(' · ', $meta) ?></div><?php endif; ?>
                         </td>
-                        <td class="wrap" data-label="Project"><?= Html::encode($lead->title ?: '-') ?></td>
                         <td class="wrap" data-label="Subject"><?= Html::encode($lead->getNextSubject() ?: '-') ?></td>
                         <?php if ($listType === 'index'): ?>
                             <td class="small contact" data-label="Contact">
@@ -255,6 +233,13 @@ $datePicker = fn(string $name) => DatePicker::widget([
                         <?php endif; ?>
                         <td class="small" data-label="Next Follow Up">
                             <?= $this->render('_due', ['label' => Lead::formatDateTime($lead->meeting_reported_date), 'state' => $state]) ?>
+                            <?php if ($canQuickFu && $isOpenList && !$isClosed): ?>
+                                <button type="button" class="btn btn-link btn-sm p-0 fu-quick-btn" data-ui-modal="#fu-quick-modal"
+                                        data-url="<?= Url::to(['/lead-followers/create', 'id' => $lead->id]) ?>"
+                                        aria-label="Log follow-up for <?= Html::encode($project) ?>">
+                                    <i class="fas fa-phone-alt me-1"></i>Log follow-up
+                                </button>
+                            <?php endif; ?>
                         </td>
                         <?php if ($listType === 'assigned'): ?>
                             <td class="small nowrap" data-label="Created By"><?= Html::encode(Lead::userLabel($lead->createdBy)) ?></td>
@@ -264,18 +249,19 @@ $datePicker = fn(string $name) => DatePicker::widget([
                                 <div><span class="muted">To</span> <?= Html::encode(Lead::userLabel($lead->assignedTo)) ?></div>
                             </td>
                         <?php endif; ?>
-                        <td data-label="Lead Status">
-                            <?php if (count($options) > 1): ?>
-                                <?= Html::dropDownList('lead_status', $ls, $options, [
-                                    'class'      => 'form-select form-select-sm js-lead-status',
+                        <td data-label="Stage">
+                            <?php if ($targets): ?>
+                                <?= Html::dropDownList('stage', $stage, [$stage => $stageLbl[$stage]] + array_intersect_key($stageLbl, array_flip($targets)), [
+                                    'class'      => 'form-select form-select-sm js-lead-stage stage-' . $stage,
                                     'data-id'    => $lead->id,
-                                    'data-prev'  => $ls,
-                                    'aria-label' => 'Lead status for ' . $lead->client_name,
+                                    'data-prev'  => $stage,
+                                    'data-name'  => $project,
+                                    'aria-label' => 'Stage for ' . $project,
                                 ]) ?>
                             <?php else: ?>
-                                <span class="ui-pill tone-<?= Lead::leadStatusTone($ls) ?>"><?= Html::encode($lead->getLeadStatusLabel()) ?></span>
-                                <?php if ($ls === Lead::LEAD_STATUS_CONVERTED && (int)$lead->is_client === 1): ?>
-                                    <span class="ui-pill plain">Client</span>
+                                <span class="ui-pill lb-stage-pill stage-<?= $stage ?>"><?= Html::encode($stageLbl[$stage]) ?></span>
+                                <?php if ($ls === Lead::LEAD_STATUS_CONVERTED): ?>
+                                    <div class="sub small mt-1"><?= Html::encode(Lead::projectStageOptions()[(int)$lead->project_stage ?: Lead::PROJECT_CONFIRMATION]) ?></div>
                                 <?php endif; ?>
                             <?php endif; ?>
                         </td>
@@ -286,7 +272,7 @@ $datePicker = fn(string $name) => DatePicker::widget([
                                         'class'      => 'form-select form-select-sm js-lead-active',
                                         'data-id'    => $lead->id,
                                         'data-prev'  => (int)$lead->status,
-                                        'aria-label' => 'Active status for ' . $lead->client_name,
+                                        'aria-label' => 'Active status for ' . $project,
                                     ]) ?>
                                 <?php else: ?>
                                     <span class="ui-pill tone-<?= (int)$lead->status === Lead::STATUS_ACTIVE ? 'success' : 'neutral' ?>">
@@ -299,10 +285,14 @@ $datePicker = fn(string $name) => DatePicker::widget([
                             <div class="dropdown">
                                 <button class="btn btn-outline-secondary act-btn dropdown-toggle" type="button"
                                         data-bs-toggle="dropdown" data-bs-popper-config='{"strategy":"fixed"}' aria-expanded="false"
-                                        aria-label="Actions for <?= Html::encode($lead->client_name) ?>">&#8942;</button>
+                                        aria-label="Actions for <?= Html::encode($project) ?>">&#8942;</button>
                                 <ul class="dropdown-menu dropdown-menu-end shadow-sm" style="min-width:180px">
                                     <?php if (UserAccess::checkAccess('lead/' . $viewRoute)): ?>
                                         <li><?= Html::a('<i class="fas fa-eye me-2"></i>View', [$viewRoute, 'id' => $lead->id], ['class' => 'dropdown-item', 'encode' => false]) ?></li>
+                                    <?php endif; ?>
+                                    <?php if ($lead->contact_no && UserAccess::checkAccess('whatsapp/chat')): ?>
+                                        <li><a href="#" class="dropdown-item js-wa-open" data-url="<?= Url::to(['/whatsapp/chat', 'lead' => $lead->id]) ?>">
+                                            <i class="fab fa-whatsapp me-2 text-success"></i>WhatsApp</a></li>
                                     <?php endif; ?>
                                     <?php if (!$isClosed && UserAccess::checkAccess('lead/update')): ?>
                                         <li><?= Html::a('<i class="fas fa-pen me-2"></i>Edit', ['update', 'id' => $lead->id], ['class' => 'dropdown-item', 'encode' => false]) ?></li>
@@ -310,8 +300,11 @@ $datePicker = fn(string $name) => DatePicker::widget([
                                     <?php if (UserAccess::checkAccess('lead-followers/index')): ?>
                                         <li><?= Html::a('<i class="fas fa-share me-2"></i>Follow Ups', ['/lead-followers/index', 'id' => $lead->id], ['class' => 'dropdown-item', 'encode' => false]) ?></li>
                                     <?php endif; ?>
-                                    <?php if (!$isClosed && UserAccess::checkAccess('lead-followers/create')): ?>
-                                        <li><?= Html::a('<i class="fas fa-plus me-2"></i>Add Follow Up', ['/lead-followers/create', 'id' => $lead->id], ['class' => 'dropdown-item', 'encode' => false]) ?></li>
+                                    <?php if ($canQuickFu && !$isClosed): ?>
+                                        <li><?= Html::a('<i class="fas fa-plus me-2"></i>Add Follow Up', ['/lead-followers/create', 'id' => $lead->id], [
+                                            'class' => 'dropdown-item', 'encode' => false,
+                                            'data-ui-modal' => '#fu-quick-modal', 'data-url' => Url::to(['/lead-followers/create', 'id' => $lead->id]),
+                                        ]) ?></li>
                                     <?php endif; ?>
                                     <?php if ($ls === Lead::LEAD_STATUS_CONVERTED && (int)$lead->is_client === 0 && UserAccess::checkAccess('lead/add-to-client')): ?>
                                         <li><?= Html::a('<i class="fas fa-user-plus me-2"></i>Add To Client', ['add-to-client', 'id' => $lead->id], ['class' => 'dropdown-item', 'encode' => false]) ?></li>
@@ -320,7 +313,7 @@ $datePicker = fn(string $name) => DatePicker::widget([
                                         <li><hr class="dropdown-divider"></li>
                                         <li><?= Html::a('<i class="fas fa-trash me-2"></i>Delete', ['delete', 'id' => $lead->id], [
                                             'class' => 'dropdown-item text-danger', 'encode' => false,
-                                            'data'  => ['method' => 'post', 'confirm' => 'Delete the lead "' . $lead->client_name . '"? It will be removed from all lead lists.'],
+                                            'data'  => ['method' => 'post', 'confirm' => 'Delete the lead "' . $project . '"? It will be removed from all lead lists.'],
                                         ]) ?></li>
                                     <?php endif; ?>
                                 </ul>
@@ -347,3 +340,7 @@ $datePicker = fn(string $name) => DatePicker::widget([
         <?php endif; ?>
     </div>
 </div>
+
+<?php if ($canQuickFu): ?><?= $this->render('_fu_modal') ?><?php endif; ?>
+
+<?php if (\common\components\UserAccess::checkAccess('whatsapp/chat')): ?><?= $this->render('@backend/views/whatsapp/_drawer') ?><?php endif; ?>

@@ -159,20 +159,107 @@ $specs    = $model->specList ?: [['name' => '', 'value' => '']];
 
     <div class="col-lg-4">
         <section class="p-section">
-            <h2>Image</h2>
-            <?php if ($model->image): ?>
-                <img class="p-image mb-2" src="<?= Html::encode(Yii::getAlias('@web') . $model->image) ?>" alt="<?= Html::encode($model->item_name) ?>">
-                <?php if (!$model->isNewRecord): ?>
-                    <div class="mb-2">
-                        <?= Html::a('<i class="fas fa-trash me-1"></i>Remove image', ['remove-image', 'id' => $model->id], ['class' => 'btn btn-link btn-sm text-danger p-0', 'encode' => false,
-                            'data' => ['method' => 'post', 'confirm' => 'Remove this image?']]) ?>
-                    </div>
-                <?php endif; ?>
+            <h2>Images</h2>
+            <?php $images = $model->isNewRecord ? [] : $model->images; ?>
+            <?php if ($images): ?>
+                <div class="p-gallery mb-2">
+                    <?php foreach ($images as $n => $img): ?>
+                        <figure class="p-gallery-item<?= $n === 0 ? ' is-main' : '' ?>">
+                            <img src="<?= Html::encode($img->url) ?>" alt="<?= Html::encode($model->item_name . ' — image ' . ($n + 1)) ?>" loading="lazy">
+                            <figcaption>
+                                <?php if ($n === 0): ?>
+                                    <span class="p-gallery-badge">Main</span>
+                                <?php else: ?>
+                                    <?= Html::a('Set as main', ['main-image', 'id' => $model->id, 'image' => $img->id], ['class' => 'btn btn-link btn-sm p-0',
+                                        'data' => ['method' => 'post']]) ?>
+                                <?php endif; ?>
+                                <?= Html::a('<i class="fas fa-trash"></i>', ['remove-image', 'id' => $model->id, 'image' => $img->id], ['class' => 'btn btn-link btn-sm text-danger p-0', 'encode' => false,
+                                    'title' => 'Remove image', 'aria-label' => 'Remove image ' . ($n + 1),
+                                    'data' => ['method' => 'post', 'confirm' => 'Remove this image?']]) ?>
+                            </figcaption>
+                        </figure>
+                    <?php endforeach; ?>
+                </div>
             <?php endif; ?>
-            <input type="file" name="image_file" id="product-image-file" accept=".jpg,.jpeg,.png,.webp"
-                   class="form-control form-control-sm<?= $model->hasErrors('image') ? ' is-invalid' : '' ?>" aria-label="Product image">
+            <?php if (count($images) < Product::MAX_IMAGES): ?>
+                <input type="file" name="image_files[]" id="product-image-file" accept=".jpg,.jpeg,.png,.webp" multiple
+                       data-max-count="<?= Product::MAX_IMAGES - count($images) ?>"
+                       data-max-total="<?= $this->context->uploadBudget() ?>"
+                       class="form-control form-control-sm<?= $model->hasErrors('image') ? ' is-invalid' : '' ?>" aria-label="Product images">
+                <div class="p-gallery mt-2" id="product-image-picked-list"></div>
+                <div class="p-hint mt-1" id="product-image-picked" aria-live="polite"></div>
+                <?php $this->registerJs(<<<'JS'
+(function () {
+    // Each pick ADDS to the chosen images (browsers normally replace them), so
+    // images can be added one at a time or several at once. The input's file
+    // list is rebuilt from `picked` so the normal form submit uploads them all.
+    var input = document.getElementById('product-image-file');
+    if (!input || typeof DataTransfer === 'undefined') return;
+    var list = document.getElementById('product-image-picked-list');
+    var note = document.getElementById('product-image-picked');
+    var max = +input.dataset.maxCount, budget = +input.dataset.maxTotal, picked = [];
+    var mb = function (b) { return (b / 1048576).toFixed(1) + ' MB'; };
+
+    function sync() {
+        var dt = new DataTransfer(), total = 0;
+        picked.forEach(function (f) { dt.items.add(f); total += f.size; });
+        input.files = dt.files;
+        list.innerHTML = '';
+        picked.forEach(function (f, i) {
+            var fig = document.createElement('figure');
+            fig.className = 'p-gallery-item';
+            var img = document.createElement('img');
+            img.alt = f.name;
+            img.src = URL.createObjectURL(f);
+            img.onload = function () { URL.revokeObjectURL(img.src); };
+            var cap = document.createElement('figcaption');
+            var name = document.createElement('span');
+            name.className = 'text-truncate';
+            name.title = f.name;
+            name.textContent = f.name;
+            var rm = document.createElement('button');
+            rm.type = 'button';
+            rm.className = 'btn btn-link btn-sm text-danger p-0';
+            rm.setAttribute('aria-label', 'Remove ' + f.name);
+            rm.innerHTML = '<i class="fas fa-times"></i>';
+            rm.addEventListener('click', function () { picked.splice(i, 1); sync(); });
+            cap.appendChild(name);
+            cap.appendChild(rm);
+            fig.appendChild(img);
+            fig.appendChild(cap);
+            list.appendChild(fig);
+        });
+        note.textContent = picked.length
+            ? picked.length + ' new image' + (picked.length === 1 ? '' : 's') + ' (' + mb(total) + ') will be uploaded when you save.'
+              + (picked.length < max ? ' Choose files again to add more.' : '')
+            : '';
+    }
+
+    input.addEventListener('change', function () {
+        var problems = [];
+        Array.prototype.forEach.call(input.files, function (f) {
+            var dup = picked.some(function (p) { return p.name === f.name && p.size === f.size && p.lastModified === f.lastModified; });
+            if (dup) return;
+            if (!/\.(jpe?g|png|webp)$/i.test(f.name)) { problems.push('"' + f.name + '" is not a JPG, PNG or WebP image.'); return; }
+            if (f.size > 5 * 1024 * 1024) { problems.push('"' + f.name + '" is larger than 5 MB.'); return; }
+            if (picked.length >= max) { problems.push('"' + f.name + '" was not added: this product can take ' + max + ' more image' + (max === 1 ? '' : 's') + '.'); return; }
+            var total = picked.reduce(function (s, p) { return s + p.size; }, 0) + f.size;
+            if (budget > 0 && total > budget) { problems.push('"' + f.name + '" was not added: one save can upload at most ' + Math.floor(budget / 1048576) + ' MB. Save, then add the rest.'); return; }
+            picked.push(f);
+        });
+        sync();
+        if (problems.length) alert(problems.join('\n'));
+    });
+})();
+JS); ?>
+            <?php endif; ?>
             <?php if ($model->hasErrors('image')): ?><div class="invalid-feedback d-block"><?= Html::encode($model->getFirstError('image')) ?></div><?php endif; ?>
-            <div class="p-hint mt-1">JPG, PNG or WebP, up to 5 MB.<?= $model->image ? ' A new file replaces the current image.' : '' ?></div>
+            <div class="p-hint mt-1">
+                Click <strong>Choose files</strong> as many times as you like — each pick is added to the list (or hold <kbd>Ctrl</kbd> to pick several at once).
+                JPG, PNG or WebP, up to 5 MB each; at most <?= Product::MAX_IMAGES ?> per product.
+                The main image is shown first in lists and quotations.
+                <?php if ($model->hasErrors()): ?><br><strong>Choose the images again</strong> — browsers clear file fields when a form comes back with errors.<?php endif; ?>
+            </div>
         </section>
 
         <section class="p-section">

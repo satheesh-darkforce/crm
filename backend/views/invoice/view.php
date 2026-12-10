@@ -65,6 +65,8 @@ html, body, #invoice_div, #printdiv {
     }
 }
 </style>
+<meta name="csrf-param" content="<?= \yii\helpers\Html::encode($csrfParam) ?>">
+<meta name="csrf-token" content="<?= \yii\helpers\Html::encode($csrfToken) ?>">
 </head>
 <body>
 
@@ -92,6 +94,9 @@ html, body, #invoice_div, #printdiv {
     <?php endif; ?>
     <?php if (!$isDraft && !$isCancelled && (int) $model->payment_status !== 2 && (int) $model->invoice_role === 1 && \common\components\UserAccess::checkAccess('invoice/create-receipt')): ?>
         <a href="<?= Url::to(['create-receipt', 'invoice_id' => $model->id]) ?>" class="btn btn-success btn-sm"><i class="bi bi-cash-coin"></i> Record payment</a>
+    <?php endif; ?>
+    <?php if (!$isDraft && !$isCancelled && (int) $model->payment_status === 2 && $model->client_id && \common\components\UserAccess::checkAccess('review/request')): ?>
+        <button type="button" class="btn btn-outline-success btn-sm" data-rv-request="<?= Url::to(['/review/request']) ?>" data-client="<?= (int) $model->client_id ?>" data-invoice="<?= (int) $model->id ?>"><i class="bi bi-star"></i> Ask for a review</button>
     <?php endif; ?>
     <a href="<?= Url::to([$isProforma ? 'proforma' : 'index']) ?>" class="btn btn-outline-secondary btn-sm">
         <i class="bi bi-arrow-left"></i> Back
@@ -131,5 +136,6 @@ html, body, #invoice_div, #printdiv {
 }());
 
 </script>
+<script src="<?= Yii::$app->request->baseUrl ?>/js/review-admin.js?v=<?= @filemtime(Yii::getAlias('@webroot/js/review-admin.js')) ?: 1 ?>"></script>
 </body>
 </html>

@@ -110,37 +110,32 @@ $isUpdate = $isUpdate ?? false;
                             </div>
                         </div>
                         <?php if (!$isUpdate):
-                            $presetChoice = (string)Yii::$app->request->post('access_preset', ''); ?>
+                            $presetChoice = array_map('strval', (array)Yii::$app->request->post('access_preset', [])); ?>
                         <div class="col-12">
-                            <label class="form-label mb-1">Role &amp; access</label>
-                            <div class="form-text mt-0 mb-2">What they can open after signing in. It follows the department you pick below — change it here, or fine-tune later under Access Permissions.</div>
-                            <div class="d-flex flex-wrap gap-2" role="radiogroup" aria-label="Role and access">
+                            <label class="form-label mb-1">Role &amp; access <span class="text-muted fw-normal">(tick one or more)</span></label>
+                            <div class="form-text mt-0 mb-2">What they can open after signing in — e.g. tick <strong>Marketing</strong> and <strong>Sales</strong> for someone who does both. The department you pick below ticks its role for you; fine-tune later under Access Permissions. Nothing ticked = only their own attendance, leave and holidays.</div>
+                            <div class="d-flex flex-wrap gap-2" role="group" aria-label="Role and access">
                                 <?php foreach (Developer::ACCESS_PRESETS as $key => $preset): ?>
                                 <label class="btn btn-sm btn-outline-primary text-start" style="max-width:260px" title="<?= Html::encode($preset['hint']) ?>">
-                                    <input type="radio" class="form-check-input me-1 js-access-preset" name="access_preset" value="<?= $key ?>" <?= $presetChoice === $key ? 'checked' : '' ?>>
+                                    <input type="checkbox" class="form-check-input me-1 js-access-preset" name="access_preset[]" value="<?= $key ?>" <?= in_array($key, $presetChoice, true) ? 'checked' : '' ?>>
                                     <strong><?= Html::encode($preset['label']) ?></strong>
                                     <span class="d-block small opacity-75 fw-normal"><?= Html::encode($preset['hint']) ?></span>
                                 </label>
                                 <?php endforeach; ?>
-                                <label class="btn btn-sm btn-outline-secondary text-start" style="max-width:220px">
-                                    <input type="radio" class="form-check-input me-1 js-access-preset" name="access_preset" value="" <?= $presetChoice === '' ? 'checked' : '' ?>>
-                                    <strong>Decide later</strong>
-                                    <span class="d-block small opacity-75 fw-normal">Only their own attendance, leave and holidays</span>
-                                </label>
                             </div>
                         </div>
                         <?php
                         $deptPresets = \yii\helpers\Json::htmlEncode(array_combine(array_keys(Developer::$departments), array_map(fn($d) => Developer::presetForDepartment($d) ?? '', array_keys(Developer::$departments))));
                         $this->registerJs(<<<JS
 (function ($) {
-    var touched = false, map = {$deptPresets};
-    $('.js-access-preset').on('change', function () { touched = true; });
-    // Follow the department until the user picks a role themselves.
+    var map = {$deptPresets}, auto = null;
+    // The department ticks its matching role; roles ticked by hand are left alone.
     $('#developer-department').on('change', function () {
-        if (touched) { return; }
-        var key = map[$(this).val()] || '';
-        $('.js-access-preset[value="' + key + '"]').prop('checked', true);
+        if (auto) { var prev = $('.js-access-preset[value="' + auto + '"]'); if (prev.data('auto')) { prev.prop('checked', false).data('auto', false); } }
+        auto = map[$(this).val()] || null;
+        if (auto) { var box = $('.js-access-preset[value="' + auto + '"]'); if (!box.prop('checked')) { box.prop('checked', true).data('auto', true); } }
     });
+    $('.js-access-preset').on('change', function () { $(this).data('auto', false); });
 })(jQuery);
 JS);
                         endif; ?>

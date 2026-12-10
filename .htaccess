@@ -1,6 +1,10 @@
 Options -Indexes +FollowSymLinks
 RewriteEngine on
-RewriteBase /erp/maestro_erp_yii2/
+RewriteBase /newcrm/
+
+# Public files (css, js, images, assets, uploads, webfonts) live in backend/web
+RewriteCond %{DOCUMENT_ROOT}/newcrm/backend/web/$1 -f
+RewriteRule ^(.+)$ backend/web/$1 [L]
 
 # If the file exists (including via symlinks), serve it directly
 RewriteCond %{REQUEST_FILENAME} -f

@@ -6,6 +6,7 @@ use backend\assets\ProductAsset;
 use backend\components\ImageUpload;
 use backend\models\Product;
 use backend\models\ProductCategory;
+use backend\models\ProductImage;
 use Yii;
 use yii\data\ActiveDataProvider;
 use yii\filters\VerbFilter;
@@ -33,11 +34,29 @@ class ProductController extends Controller
                     'delete'          => ['POST'],
                     'toggle-active'   => ['POST'],
                     'remove-image'    => ['POST'],
+                    'main-image'      => ['POST'],
                     'category-save'   => ['POST'],
                     'category-delete' => ['POST'],
                 ],
             ],
         ]);
+    }
+
+    /**
+     * Over post_max_size PHP drops the whole form (and its CSRF token), which would
+     * end in a bare "Bad Request". Send the user back to the form with the reason.
+     */
+    public function beforeAction($action): bool
+    {
+        $req = Yii::$app->request;
+        if (in_array($action->id, ['create', 'update'], true) && $req->isPost && !$_POST && !$_FILES
+            && (int)($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) {
+            Yii::$app->session->setFlash('error', 'The images were too large to upload together (limit '
+                . round($this->uploadBudget() / 1048576) . ' MB per save). Nothing was saved — add fewer images at a time.');
+            Yii::$app->response->redirect($req->url)->send();
+            return false;
+        }
+        return parent::beforeAction($action);
     }
 
     /** Full pages get the Products module stylesheet and script. */
@@ -150,11 +169,26 @@ class ProductController extends Controller
         return $this->redirect(Yii::$app->request->post('back') === 'index' ? ['index'] : ['view', 'id' => $model->id]);
     }
 
-    public function actionRemoveImage(int $id): Response
+    /** Removes one gallery image (?image=<id>). The file stays on disk so old PDFs keep working. */
+    public function actionRemoveImage(int $id, int $image): Response
     {
         $model = $this->findModel($id);
-        $model->updateAttributes(['image' => null, 'updated_at' => date('Y-m-d H:i:s'), 'updated_by' => (int)Yii::$app->user->id]);
+        $this->findImage($model->id, $image)->delete();
+        $model->syncMainImage();
+        $model->updateAttributes(['updated_at' => date('Y-m-d H:i:s'), 'updated_by' => (int)Yii::$app->user->id]);
         Yii::$app->session->setFlash('success', 'Image removed.');
+        return $this->redirect(['update', 'id' => $model->id]);
+    }
+
+    /** Makes one gallery image the main image (shown first and in lists). */
+    public function actionMainImage(int $id, int $image): Response
+    {
+        $model = $this->findModel($id);
+        $img   = $this->findImage($model->id, $image);
+        $min   = (int)ProductImage::find()->where(['product_id' => $model->id])->min('sort_order');
+        $img->updateAttributes(['sort_order' => $min - 1]);
+        $model->syncMainImage();
+        Yii::$app->session->setFlash('success', 'Main image changed.');
         return $this->redirect(['update', 'id' => $model->id]);
     }
 
@@ -221,6 +255,23 @@ class ProductController extends Controller
 
     // ─── Helpers ────────────────────────────────────────────────────────────
 
+    /**
+     * Bytes one form save may upload: PHP's post_max_size less 1 MB for the other
+     * fields. Used by the form to stop an over-size selection before it is sent.
+     */
+    public function uploadBudget(): int
+    {
+        $bytes = function (string $v): int {
+            $v = trim($v);
+            $n = (int)$v;
+            return match (strtolower(substr($v, -1))) {
+                'g' => $n * 1024 ** 3, 'm' => $n * 1024 ** 2, 'k' => $n * 1024, default => $n,
+            };
+        };
+        $post = $bytes((string)ini_get('post_max_size'));
+        return $post > 0 ? max(0, $post - 1024 * 1024) : 0;
+    }
+
     private function saveForm(Product $model, string $view, string $done): string|Response
     {
         $req = Yii::$app->request;
@@ -229,8 +280,9 @@ class ProductController extends Controller
             $model->featureList = isset($post['featureList']) && is_array($post['featureList']) ? $post['featureList'] : [];
             $model->specList    = isset($post['specList']) && is_array($post['specList']) ? $post['specList'] : [];
 
-            if ($model->validate() && $this->attachImage($model)) {
+            if ($model->validate() && $this->checkImages($model)) {
                 $model->save(false);
+                $this->storeImages($model);
                 Yii::$app->session->setFlash('success', $done);
                 if ($req->post('after') === 'new') {
                     return $this->redirect(['create', 'category_id' => $model->category_id]);
@@ -241,32 +293,66 @@ class ProductController extends Controller
         return $this->render($view, ['model' => $model, 'categories' => ProductCategory::options()]);
     }
 
-    /**
-     * Stores an uploaded image (field "image_file"). No file keeps the current one;
-     * a file that is not a real JPG/PNG/WebP adds a form error.
-     */
-    private function attachImage(Product $model): bool
+    /** Uploaded images (field "image_files[]"), ignoring empty file inputs. */
+    private function uploadedImages(): array
     {
-        $file = UploadedFile::getInstanceByName('image_file');
-        if (!$file || $file->error === UPLOAD_ERR_NO_FILE) {
+        return array_values(array_filter(UploadedFile::getInstancesByName('image_files'), fn(UploadedFile $f) => $f->error !== UPLOAD_ERR_NO_FILE));
+    }
+
+    /**
+     * Checks the uploaded images before anything is saved: each must be a real
+     * JPG/PNG/WebP up to 5 MB, and the product may not go over MAX_IMAGES.
+     */
+    private function checkImages(Product $model): bool
+    {
+        $files = $this->uploadedImages();
+        if (!$files) {
             return true;
         }
-        $ext = strtolower((string)$file->extension);
-        if ($file->error !== UPLOAD_ERR_OK || !in_array($ext, ImageUpload::ALLOWED_EXTENSIONS, true)
-            || $file->size > ImageUpload::MAX_BYTES || @getimagesize($file->tempName) === false) {
-            $model->addError('image', 'Upload a JPG, PNG or WebP image up to 5 MB.');
+        foreach ($files as $file) {
+            $ext = strtolower((string)$file->extension);
+            if ($file->error !== UPLOAD_ERR_OK || !in_array($ext, ImageUpload::ALLOWED_EXTENSIONS, true)
+                || $file->size > ImageUpload::MAX_BYTES || @getimagesize($file->tempName) === false) {
+                $model->addError('image', '"' . $file->name . '" is not a JPG, PNG or WebP image up to 5 MB.');
+                return false;
+            }
+        }
+        $existing = $model->isNewRecord ? 0 : (int)ProductImage::find()->where(['product_id' => $model->id])->count();
+        if ($existing + count($files) > Product::MAX_IMAGES) {
+            $left = max(0, Product::MAX_IMAGES - $existing);
+            $model->addError('image', 'A product can have up to ' . Product::MAX_IMAGES . ' images'
+                . ($existing ? ' — you can add ' . $left . ' more.' : '.'));
             return false;
         }
-        $saved = null;
-        $rejected = ImageUpload::save('image_file', 'products', 'product', function (string $path) use (&$saved) {
-            $saved = $path;
-        });
-        if ($rejected || $saved === null) {
-            $model->addError('image', 'The image could not be saved. Please try again.');
-            return false;
-        }
-        $model->image = $saved;
         return true;
+    }
+
+    /** Saves the checked uploads as gallery images after the product row exists. */
+    private function storeImages(Product $model): void
+    {
+        if (!$this->uploadedImages()) {
+            return;
+        }
+        $order = (int)ProductImage::find()->where(['product_id' => $model->id])->max('sort_order');
+        $hasAny = ProductImage::find()->where(['product_id' => $model->id])->exists();
+        $rejected = ImageUpload::save('image_files', 'products', 'product', function (string $path) use ($model, &$order, &$hasAny) {
+            $img = new ProductImage(['product_id' => $model->id, 'image' => $path, 'sort_order' => $hasAny ? ++$order : 0]);
+            $img->save(false);
+            $hasAny = true;
+        });
+        if ($rejected) {
+            Yii::$app->session->addFlash('warning', 'These images could not be saved: ' . implode(', ', $rejected));
+        }
+        $model->syncMainImage();
+    }
+
+    private function findImage(int $id, int $imageId): ProductImage
+    {
+        $img = ProductImage::findOne(['id' => $imageId, 'product_id' => $id]);
+        if (!$img) {
+            throw new NotFoundHttpException('Image not found.');
+        }
+        return $img;
     }
 
     private function cleanText($v): string

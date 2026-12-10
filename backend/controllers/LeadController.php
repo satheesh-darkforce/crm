@@ -56,6 +56,13 @@ class LeadController extends Controller
     /** Follow-ups missed for longer than this are "stale" on the Today board. */
     private const STALE_DAYS = 60;
 
+    /** Stage view: cards shown per column, and how far back Converted / Dropped go. */
+    private const BOARD_CARDS       = 100;
+    private const BOARD_CLOSED_DAYS = 30;
+    private const VIEW_COOKIE       = 'lead_view';
+    /** Lists that have a stage view, with their titles. */
+    private const BOARD_LISTS = ['index' => 'Manage Leads', 'my-leads' => 'My Leads', 'assigned' => 'Assigned Leads'];
+
     private const LIST_FILTERS = ['client_name', 'contact_no', 'email', 'country', 'contact_person_name', 'title', 'lead_status', 'assigned_to', 'from_date', 'to_date',
         'lead_source', 'priority', 'interest'];
 
@@ -69,44 +76,45 @@ class LeadController extends Controller
     // ── Lists ────────────────────────────────────────────────────────────────
 
     /** Manage Leads — every active/inactive lead still in the pipeline. */
-    public function actionIndex(): string
+    public function actionIndex(): string|Response
     {
+        if ($redirect = $this->boardRedirect('index')) {
+            return $redirect;
+        }
         $query = $this->leadQuery()
-            ->andWhere(['lead.status' => [Lead::STATUS_ACTIVE, Lead::STATUS_INACTIVE]])
             ->andWhere(['not in', 'lead.lead_status', [Lead::LEAD_STATUS_CONVERTED, Lead::LEAD_STATUS_DROPPED]])
             ->orderBy(['lead.meeting_reported_date' => SORT_ASC, 'lead.id' => SORT_DESC]);
+        $this->scopeList($query, 'index');
         $filters = $this->applyFilters($query, 'lead.meeting_attended_date');
 
         return $this->renderList('index', 'Manage Leads', $query, $filters);
     }
 
     /** Leads I created that are still open (Yii1 Lead::myleads()). */
-    public function actionMyLeads(): string
+    public function actionMyLeads(): string|Response
     {
-        $userId = (int)Yii::$app->user->id;
-        $query  = $this->leadQuery()
-            ->andWhere(['lead.status' => Lead::STATUS_ACTIVE, 'lead.created_by' => $userId])
+        if ($redirect = $this->boardRedirect('my-leads')) {
+            return $redirect;
+        }
+        $query = $this->leadQuery()
             ->andWhere(['not in', 'lead.lead_status', [Lead::LEAD_STATUS_CONVERTED, Lead::LEAD_STATUS_DROPPED]])
-            ->andWhere(['in', 'lead.id', LeadFollowers::find()->select('lead_id')->where(['status' => 1])])
             ->orderBy(['lead.id' => SORT_DESC]);
+        $this->scopeList($query, 'my-leads');
         $filters = $this->applyFilters($query, 'follow_up_date');
 
         return $this->renderList('my-leads', 'My Leads', $query, $filters);
     }
 
     /** Open leads assigned to me (directly or through a follow-up) by someone else. */
-    public function actionAssigned(): string
+    public function actionAssigned(): string|Response
     {
-        $userId = (int)Yii::$app->user->id;
-        $query  = $this->leadQuery()
-            ->andWhere(['lead.status' => Lead::STATUS_ACTIVE])
+        if ($redirect = $this->boardRedirect('assigned')) {
+            return $redirect;
+        }
+        $query = $this->leadQuery()
             ->andWhere(['not in', 'lead.lead_status', [Lead::LEAD_STATUS_CONVERTED, Lead::LEAD_STATUS_DROPPED]])
-            ->andWhere(['or',
-                ['lead.assigned_to' => $userId],
-                ['in', 'lead.id', LeadFollowers::find()->select('lead_id')->where(['status' => 1, 'assigned_to' => $userId])],
-            ])
-            ->andWhere(['or', ['!=', 'lead.created_by', $userId], ['lead.created_by' => null]])
             ->orderBy(['lead.id' => SORT_DESC]);
+        $this->scopeList($query, 'assigned');
         $filters = $this->applyFilters($query, 'lead.meeting_attended_date');
 
         return $this->renderList('assigned', 'Assigned Leads', $query, $filters);
@@ -132,6 +140,109 @@ class LeadController extends Controller
         $filters = $this->applyFilters($query, 'lead.meeting_attended_date');
 
         return $this->renderList('dropped', 'Dropped Leads', $query, $filters);
+    }
+
+    /**
+     * Lead stage view: New Lead, Cold, Warm, Hot (open leads by temperature),
+     * then Project Converted / Dropped (last BOARD_CLOSED_DAYS). Cards are
+     * dragged between columns (leads.js → change-stage).
+     */
+    public function actionBoard(string $list = 'index'): string
+    {
+        if (!isset(self::BOARD_LISTS[$list])) {
+            $list = 'index';
+        }
+        if (!UserAccess::checkAccess('lead/' . $list)) {
+            throw new \yii\web\ForbiddenHttpException('You are not allowed to view this list.');
+        }
+        $this->leadView('board');
+
+        $due = (string)Yii::$app->request->get('due', '');
+        if (!in_array($due, ['', 'overdue', 'today', 'week', 'none'], true)) {
+            $due = '';
+        }
+        $base = $this->leadQuery();
+        $this->scopeList($base, $list);
+        $filters = $this->boardFilters($base, $list === 'my-leads' ? 'follow_up_date' : 'lead.meeting_attended_date');
+        $filters['due'] = $due;
+
+        $now   = date('Y-m-d H:i:s');
+        $today = date('Y-m-d');
+        $dueCondition = match ($due) {
+            'overdue' => ['and', ['<', 'lead.meeting_reported_date', $now], ['>', 'lead.meeting_reported_date', '1971-01-01']],
+            'today'   => ['between', 'lead.meeting_reported_date', "$today 00:00:00", "$today 23:59:59"],
+            'week'    => ['between', 'lead.meeting_reported_date', "$today 00:00:00", date('Y-m-d 23:59:59', strtotime('+6 days'))],
+            'none'    => ['or', ['lead.meeting_reported_date' => null], ['<', 'lead.meeting_reported_date', '1971-01-01']],
+            default   => null,
+        };
+        $since   = date('Y-m-d 00:00:00', strtotime('-' . self::BOARD_CLOSED_DAYS . ' days'));
+        $byDue   = [new \yii\db\Expression('lead.meeting_reported_date IS NULL'), 'lead.meeting_reported_date' => SORT_ASC, 'lead.id' => SORT_DESC];
+        $columns = [];
+        foreach (Lead::stageLabels() as $stage => $label) {
+            $query = clone $base;
+            if ($stage === Lead::STAGE_CONVERTED || $stage === Lead::STAGE_DROPPED) {
+                $converted = $stage === Lead::STAGE_CONVERTED;
+                $query->andWhere(['lead.lead_status' => $converted ? Lead::LEAD_STATUS_CONVERTED : Lead::LEAD_STATUS_DROPPED])
+                    ->andWhere(['>=', $converted ? 'lead.converted_date_time' : 'lead.dropped_date_time', $since]);
+                $this->scopeNonManagers($query);
+                $order = ['lead.id' => SORT_DESC];
+            } else {
+                $priority = Lead::STAGE_PRIORITY[$stage];
+                $query->andWhere(['not in', 'lead.lead_status', [Lead::LEAD_STATUS_CONVERTED, Lead::LEAD_STATUS_DROPPED]])
+                    ->andWhere($priority === Lead::PRIORITY_NEW
+                        ? ['or', ['lead.priority' => Lead::PRIORITY_NEW], ['lead.priority' => null], ['not in', 'lead.priority', array_values(Lead::STAGE_PRIORITY)]]
+                        : ['lead.priority' => $priority]);
+                if ($dueCondition) {
+                    $query->andWhere($dueCondition); // follow-up dates only matter while a lead is open
+                }
+                $order = $byDue;
+            }
+            $columns[$stage] = ['label' => $label] + $this->boardColumn($query, $order);
+        }
+
+        $canReopen = LeadAccess::canReopen();
+        return $this->render('board', [
+            'mode'        => 'lead',
+            'list'        => $list,
+            'title'       => self::BOARD_LISTS[$list],
+            'columns'     => $columns,
+            'transitions' => array_map(fn($s) => Lead::stageTargets($s, $canReopen), array_combine(array_keys($columns), array_keys($columns))),
+            'filters'     => $filters,
+            'users'       => LeadAccess::assignableUsers(),
+        ]);
+    }
+
+    /**
+     * Projects board: converted leads by project stage, from Project
+     * Confirmation to Project Closed. Cards move freely between stages
+     * (leads.js → change-project-stage).
+     */
+    public function actionProjects(): string
+    {
+        $base = $this->leadQuery()->andWhere(['lead.status' => Lead::STATUS_ACTIVE, 'lead.lead_status' => Lead::LEAD_STATUS_CONVERTED]);
+        $this->scopeNonManagers($base);
+        $filters = $this->boardFilters($base, 'lead.converted_date_time');
+        $filters['due'] = '';
+
+        $columns = [];
+        foreach (Lead::projectStageOptions() as $stage => $label) {
+            $query = (clone $base)->andWhere($stage === Lead::PROJECT_CONFIRMATION
+                ? ['or', ['lead.project_stage' => $stage], ['lead.project_stage' => null]]
+                : ['lead.project_stage' => $stage]);
+            $columns[(string)$stage] = ['label' => $label]
+                + $this->boardColumn($query, [new \yii\db\Expression('COALESCE(lead.project_stage_date, lead.converted_date_time) DESC'), 'lead.id' => SORT_DESC]);
+        }
+        $keys = array_keys($columns);
+
+        return $this->render('board', [
+            'mode'        => 'project',
+            'list'        => 'projects',
+            'title'       => 'Projects',
+            'columns'     => $columns,
+            'transitions' => array_map(fn($k) => array_values(array_diff($keys, [$k])), array_combine($keys, $keys)),
+            'filters'     => $filters,
+            'users'       => LeadAccess::assignableUsers(),
+        ]);
     }
 
     // ── View ─────────────────────────────────────────────────────────────────
@@ -209,14 +320,76 @@ class LeadController extends Controller
         if ($reason !== '') {
             $attrs['reason'] = $reason;
         }
-        if ($status === Lead::LEAD_STATUS_CONVERTED) {
-            $attrs['converted_date_time'] = date('Y-m-d H:i:s');
-        } elseif ($status === Lead::LEAD_STATUS_DROPPED) {
-            $attrs['dropped_date_time'] = date('Y-m-d H:i:s');
+        $lead->updateAttributes($attrs + $this->closingAttributes($lead, $status));
+
+        return ['success' => true, 'message' => 'Lead status changed to ' . $lead->getLeadStatusLabel() . '.'];
+    }
+
+    /**
+     * Move a lead to a stage (stage view / list): new, cold, warm, hot set the
+     * temperature (re-opening a dropped lead when allowed); converted and
+     * dropped close it, with the same rules as change-status.
+     */
+    public function actionChangeStage(): array
+    {
+        Yii::$app->response->format = Response::FORMAT_JSON;
+        $this->requirePostRequest();
+
+        $lead   = LeadAccess::findLead((int)Yii::$app->request->post('id'));
+        $stage  = (string)Yii::$app->request->post('stage');
+        $reason = trim((string)Yii::$app->request->post('reason', ''));
+        $labels = Lead::stageLabels();
+
+        if (!isset($labels[$stage]) || !in_array($stage, Lead::stageTargets($lead->stageKey(), LeadAccess::canReopen()), true)) {
+            return ['success' => false, 'message' => 'This stage change is not allowed.'];
+        }
+        if ($stage === Lead::STAGE_DROPPED && mb_strlen($reason) < 3) {
+            return ['success' => false, 'message' => 'Please enter the reason for dropping this lead.'];
+        }
+
+        if (isset(Lead::STAGE_PRIORITY[$stage])) {
+            $attrs = ['priority' => Lead::STAGE_PRIORITY[$stage]];
+            if ((int)$lead->lead_status === Lead::LEAD_STATUS_DROPPED) {
+                $attrs['lead_status'] = Lead::LEAD_STATUS_OPEN; // re-open
+            }
+        } else {
+            $status = $stage === Lead::STAGE_CONVERTED ? Lead::LEAD_STATUS_CONVERTED : Lead::LEAD_STATUS_DROPPED;
+            $attrs  = ['lead_status' => $status] + ($reason !== '' ? ['reason' => mb_substr($reason, 0, 1000)] : []);
+            $attrs += $this->closingAttributes($lead, $status);
         }
         $lead->updateAttributes($attrs);
 
-        return ['success' => true, 'message' => 'Lead status changed to ' . $lead->getLeadStatusLabel() . '.'];
+        return ['success' => true, 'message' => 'Moved to ' . $labels[$stage] . '.'];
+    }
+
+    /** Move a converted lead between project stages (Projects board). */
+    public function actionChangeProjectStage(): array
+    {
+        Yii::$app->response->format = Response::FORMAT_JSON;
+        $this->requirePostRequest();
+
+        $lead  = LeadAccess::findLead((int)Yii::$app->request->post('id'));
+        $stage = (int)Yii::$app->request->post('stage');
+        if ((int)$lead->lead_status !== Lead::LEAD_STATUS_CONVERTED) {
+            return ['success' => false, 'message' => 'Only converted leads have project stages.'];
+        }
+        if (!isset(Lead::projectStageOptions()[$stage])) {
+            return ['success' => false, 'message' => 'Unknown project stage.'];
+        }
+        $lead->updateAttributes(['project_stage' => $stage, 'project_stage_date' => date('Y-m-d H:i:s')]);
+
+        return ['success' => true, 'message' => 'Moved to ' . Lead::projectStageOptions()[$stage] . '.'];
+    }
+
+    /** Dates (and the first project stage) set when a lead is converted or dropped. */
+    private function closingAttributes(Lead $lead, int $status): array
+    {
+        $now = date('Y-m-d H:i:s');
+        if ($status === Lead::LEAD_STATUS_CONVERTED) {
+            return ['converted_date_time' => $now]
+                + ($lead->project_stage ? [] : ['project_stage' => Lead::PROJECT_CONFIRMATION, 'project_stage_date' => $now]);
+        }
+        return $status === Lead::LEAD_STATUS_DROPPED ? ['dropped_date_time' => $now] : [];
     }
 
     /** Active / Inactive toggle. */
@@ -653,6 +826,92 @@ class LeadController extends Controller
     }
 
     // ── Helpers ──────────────────────────────────────────────────────────────
+
+    /**
+     * Which leads an open list (and its stage view) covers, apart from lead status.
+     *
+     * @param string $list index | my-leads | assigned
+     */
+    private function scopeList(ActiveQuery $query, string $list): void
+    {
+        $userId = (int)Yii::$app->user->id;
+        switch ($list) {
+            case 'my-leads':
+                $query->andWhere(['lead.status' => Lead::STATUS_ACTIVE, 'lead.created_by' => $userId])
+                    ->andWhere(['in', 'lead.id', LeadFollowers::find()->select('lead_id')->where(['status' => 1])]);
+                break;
+            case 'assigned':
+                $query->andWhere(['lead.status' => Lead::STATUS_ACTIVE])
+                    ->andWhere(['or',
+                        ['lead.assigned_to' => $userId],
+                        ['in', 'lead.id', LeadFollowers::find()->select('lead_id')->where(['status' => 1, 'assigned_to' => $userId])],
+                    ])
+                    ->andWhere(['or', ['!=', 'lead.created_by', $userId], ['lead.created_by' => null]]);
+                break;
+            default:
+                $query->andWhere(['lead.status' => [Lead::STATUS_ACTIVE, Lead::STATUS_INACTIVE]]);
+        }
+    }
+
+    /** Count, ₹ total and the first BOARD_CARDS leads of one board column. */
+    private function boardColumn(ActiveQuery $query, array $order): array
+    {
+        $totalsQuery = clone $query;
+        $totalsQuery->with = [];
+        $totals = $totalsQuery->select(['n' => 'COUNT(*)', 'v' => 'COALESCE(SUM(lead.lead_value), 0)'])
+            ->orderBy([])->asArray()->one();
+        return [
+            'count' => (int)($totals['n'] ?? 0),
+            'value' => (float)($totals['v'] ?? 0),
+            'leads' => $query->orderBy($order)->limit(self::BOARD_CARDS)->all(),
+        ];
+    }
+
+    /** Board filter panel: the list filters plus `q` (project / client search). */
+    private function boardFilters(ActiveQuery $query, string $dateColumn): array
+    {
+        $filters = $this->applyFilters($query, $dateColumn);
+        $q = Yii::$app->request->get('q', '');
+        $filters['q'] = is_string($q) ? mb_substr(trim($q), 0, 100) : '';
+        if ($filters['q'] !== '') {
+            $query->andWhere(['or',
+                ['like', 'lead.title', $filters['q']], ['like', 'lead.subject', $filters['q']],
+                ['like', 'lead.client_name', $filters['q']], ['like', 'lead.company_name', $filters['q']],
+            ]);
+        }
+        return $filters;
+    }
+
+    /** The user's chosen lead view: 'board' (default) or 'list', kept in a cookie. */
+    private function leadView(?string $set = null): string
+    {
+        if ($set !== null) {
+            Yii::$app->response->cookies->add(new \yii\web\Cookie([
+                'name' => self::VIEW_COOKIE, 'value' => $set, 'expire' => time() + 365 * 86400, 'httpOnly' => true,
+            ]));
+            return $set;
+        }
+        return Yii::$app->request->cookies->getValue(self::VIEW_COOKIE, 'board') === 'list' ? 'list' : 'board';
+    }
+
+    /**
+     * Open lists start in the stage view unless the user picked the list view.
+     * ?view=list switches (and remembers) the list view.
+     */
+    private function boardRedirect(string $list): ?Response
+    {
+        $request = Yii::$app->request;
+        if ($request->get('view') === 'list') {
+            $this->leadView('list');
+            return null;
+        }
+        if ($this->leadView() !== 'board' || $request->isAjax || !UserAccess::checkAccess('lead/board')) {
+            return null;
+        }
+        $params = array_intersect_key($request->get(), array_flip(array_merge(self::LIST_FILTERS, ['due', 'q'])));
+        return $this->redirect(array_merge(['board', 'list' => $list], $params));
+    }
+
     private function leadQuery(): ActiveQuery
     {
         return Lead::find()->alias('lead')->with(['assignedTo', 'createdBy', 'latestFollower', 'interests']);
@@ -661,7 +920,9 @@ class LeadController extends Controller
     /** Converted / dropped lists: developers & clients only see leads they are involved in (Yii1). */
     private function scopeNonManagers(ActiveQuery $query): void
     {
-        if (!LeadAccess::isManager()) {
+        // Same rule as Manage Leads: whoever may see all leads (admins, Marketing)
+        // sees every converted / dropped lead; everyone else only their own.
+        if (!LeadAccess::canSeeAllLeads()) {
             $query->andWhere(LeadAccess::involvedCondition((int)Yii::$app->user->id));
         }
     }
@@ -823,7 +1084,7 @@ class LeadController extends Controller
         $lead->assigned_to   = Yii::$app->user->id;
         $lead->attended_date = date('Y-m-d');
         $lead->attended_time = date('H:i');
-        $lead->priority      = Lead::PRIORITY_LOW;
+        $lead->priority      = Lead::PRIORITY_NEW;
         $lead->lead_status   = Lead::LEAD_STATUS_OPEN;
         return $lead;
     }

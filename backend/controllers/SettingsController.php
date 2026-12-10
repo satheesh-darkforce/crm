@@ -269,6 +269,22 @@ class SettingsController extends Controller
                 $values['smtp.password'] = str_replace(' ', '', $pw);   // Google shows app passwords in groups of 4
             }
 
+            // WhatsApp (Cloud API): plain fields, then the two secrets (blank = keep the saved one).
+            foreach (\backend\components\WhatsApp::TEXT_KEYS as $key) {
+                $values[$key] = preg_replace('/\s+/', '', (string)($post[str_replace('.', '_', $key)] ?? ''));
+            }
+            if ($values['wa.verifyToken'] === '' && $values['wa.phoneNumberId'] !== '') {
+                $values['wa.verifyToken'] = Yii::$app->security->generateRandomString(32);
+            }
+            $errors = array_merge($errors, $this->validateWhatsApp($values));
+            foreach (['wa.accessToken' => 'wa_accessToken', 'wa.appSecret' => 'wa_appSecret'] as $key => $field) {
+                if (!empty($post[$field . '_clear'])) {
+                    $values[$key] = '';
+                } elseif (($secret = preg_replace('/\s+/', '', (string)($post[$field] ?? ''))) !== '') {
+                    $values[$key] = $secret;
+                }
+            }
+
             foreach (['logo' => 'company.logo', 'letterhead' => 'company.letterhead'] as $input => $key) {
                 $file = UploadedFile::getInstanceByName($input);
                 if ($file) {
@@ -323,6 +339,28 @@ class SettingsController extends Controller
             Yii::$app->session->setFlash('error', 'Could not send: ' . $this->explainSmtpError($e->getMessage()));
         }
         return $this->redirect(['company', 'tab' => 'email']);
+    }
+
+    /** Checks the saved WhatsApp keys against WhatsApp and reports the result. */
+    public function actionTestWhatsapp(): Response
+    {
+        if (Yii::$app->request->isPost) {
+            [$ok, $msg] = \backend\components\WhatsApp::testConnection();
+            Yii::$app->session->setFlash($ok ? 'success' : 'error', ($ok ? 'WhatsApp works. ' : 'WhatsApp test failed: ') . $msg);
+        }
+        return $this->redirect(['company', 'tab' => 'whatsapp']);
+    }
+
+    private function validateWhatsApp(array $v): array
+    {
+        $e = [];
+        foreach (['wa.phoneNumberId' => 'Phone Number ID', 'wa.businessAccountId' => 'WhatsApp Business Account ID'] as $key => $label) {
+            if ($v[$key] !== '' && !ctype_digit($v[$key])) { $e[] = "$label should contain only digits (copy it from WhatsApp → API Setup)."; }
+        }
+        if ($v['wa.apiVersion'] !== '' && !preg_match('/^v\d+\.\d+$/', $v['wa.apiVersion'])) { $e[] = 'API version looks like v21.0.'; }
+        if ($v['wa.countryCode'] !== '' && !preg_match('/^\d{1,3}$/', ltrim($v['wa.countryCode'], '+'))) { $e[] = 'Default country code is 1–3 digits, e.g. 91.'; }
+        if ($v['wa.verifyToken'] !== '' && !preg_match('/^[A-Za-z0-9_\-]{8,64}$/', $v['wa.verifyToken'])) { $e[] = 'Webhook verify token: 8–64 letters, digits, - or _.'; }
+        return $e;
     }
 
     private function validateCompany(array $v): array

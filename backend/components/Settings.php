@@ -17,7 +17,7 @@ use Yii;
  */
 class Settings
 {
-    public const SECRET_KEYS = ['smtp.password'];
+    public const SECRET_KEYS = ['smtp.password', 'wa.accessToken', 'wa.appSecret'];
     private const CACHE_KEY  = 'app-settings-v1';
 
     /** @var array<string,string>|null */

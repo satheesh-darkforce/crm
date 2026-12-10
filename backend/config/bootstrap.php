@@ -6,7 +6,7 @@
 // (After the pretty-URL rewrite Apache may pass it on as REDIRECT_CRM_SHARE.)
 defined('CRM_BASE_URL') or define('CRM_BASE_URL', !empty($_SERVER['CRM_SHARE']) || !empty($_SERVER['REDIRECT_CRM_SHARE'])
     ? ''
-    : '/crm/maestroerp/yii2-erp/maestro_erp/backend/web');
+    : '/newcrm');
 
 // Override @web so asset URLs use the clean base path (without backend/web/)
 Yii::setAlias('@web', CRM_BASE_URL);

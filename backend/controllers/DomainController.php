@@ -370,7 +370,7 @@ class DomainController extends Controller
                 'created_by' => $renewal->createdBy->username ?? '—',
                 'created_at' => $renewal->created_at ? date('d M Y H:i', strtotime($renewal->created_at)) : '—',
                 'has_attachment' => !empty($renewal->invoice_attachment),
-                'attachment_url' => $renewal->invoice_attachment ? '/erp/maestro_erp_yii2/' . $renewal->invoice_attachment : null,
+                'attachment_url' => $renewal->invoice_attachment ? CRM_BASE_URL . '/' . $renewal->invoice_attachment : null,
             ]
         ]);
     }

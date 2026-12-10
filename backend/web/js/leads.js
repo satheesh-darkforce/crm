@@ -83,6 +83,245 @@
         });
     });
 
+    // ── Quick follow-up popup (lead lists, #fu-quick-modal) ─────────────
+
+    $(document).on('click', '.js-fu-date', function () {
+        var $btn = $(this);
+        $btn.addClass('active').siblings('.js-fu-date').removeClass('active');
+        $('#fu-quick-date').val($btn.data('date')).trigger('change');
+    });
+    $(document).on('input change', '#fu-quick-date', function () {
+        var v = $(this).val();
+        $('.js-fu-date').each(function () { $(this).toggleClass('active', String($(this).data('date')) === v); });
+    });
+
+    $(document).on('submit', '#fu-quick-form', function (e) {
+        e.preventDefault();
+        var $form = $(this), $btn = $form.find('[type=submit]'), $err = $('#fu-quick-error');
+        if ($form.data('busy')) { return; }
+
+        $form.find('.is-invalid').removeClass('is-invalid');
+        $form.find('.invalid-feedback').remove();
+        $err.addClass('d-none').empty();
+
+        $form.data('busy', true);
+        $btn.data('label', $btn.html()).prop('disabled', true)
+            .html('<span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>Saving…');
+
+        $.ajax({url: $form.attr('action'), type: 'POST', data: $form.serialize(), dataType: 'json', timeout: 20000})
+            .done(function (res) {
+                if (res && res.success) {
+                    var modal = bootstrap.Modal.getInstance(document.getElementById('fu-quick-modal'));
+                    if (modal) { modal.hide(); }
+                    Swal.fire({icon: 'success', title: res.message || 'Follow-up saved', timer: 1300, showConfirmButton: false})
+                        .then(function () { location.reload(); });
+                    return;
+                }
+                var errors = (res && res.errors) || {}, unplaced = [];
+                $.each(errors, function (field, msg) {
+                    var $f = $form.find('[data-field="' + field + '"]');
+                    if ($f.length && $f.is(':visible')) {
+                        $f.addClass('is-invalid').after($('<div class="invalid-feedback"></div>').text(msg));
+                    } else {
+                        unplaced.push(msg);
+                    }
+                });
+                if (res && res.message) { unplaced.unshift(res.message); }
+                if (unplaced.length) { $err.text(unplaced.join(' ')).removeClass('d-none'); }
+                if (!unplaced.length && $.isEmptyObject(errors)) {
+                    $err.text('The follow-up could not be saved.').removeClass('d-none');
+                }
+            })
+            .fail(function (xhr, textStatus) {
+                var msg = UI.failureMessage(xhr, textStatus);
+                $err.text(msg === null ? 'Your session has expired. Taking you to the login page…' : msg).removeClass('d-none');
+            })
+            .always(function () {
+                $form.data('busy', false);
+                $btn.prop('disabled', false).html($btn.data('label'));
+            });
+    });
+
+    // ── Boards (lead/board, lead/projects): drag cards between stage columns ──
+    //
+    // #lead-board carries data-mode (lead | project), data-move-url and
+    // data-transitions ({stage: [stages a card there may move to]}).
+
+    var STAGE_CONVERTED = 'converted', STAGE_DROPPED = 'dropped';
+
+    function inr(v) {
+        var n = String(Math.round(v || 0)), last = n.slice(-3), rest = n.slice(0, -3);
+        return '₹ ' + (rest ? rest.replace(/\B(?=(\d{2})+(?!\d))/g, ',') + ',' + last : last);
+    }
+
+    function board() { return $('#lead-board'); }
+    function transitions() { return board().data('transitions') || {}; }
+    function colOf(stage) { return board().find('.lb-col[data-stage="' + stage + '"]'); }
+    function colLabel(stage) { return $.trim(colOf(stage).find('.js-col-label').text()); }
+    function targetsOf($card) { return (transitions()[String($card.attr('data-stage'))] || []).map(String); }
+
+    function bumpColumn(stage, dCount, dValue) {
+        var $head = colOf(stage).find('.lb-col-head');
+        var count = Math.max(0, (parseInt($head.attr('data-count'), 10) || 0) + dCount);
+        var value = Math.max(0, (parseFloat($head.attr('data-value')) || 0) + dValue);
+        $head.attr({'data-count': count, 'data-value': value});
+        $head.find('.js-col-count').text(count);
+        $head.find('.js-col-value').text(inr(value));
+    }
+
+    function refreshEmpty(stage) {
+        var $col = colOf(stage);
+        $col.find('.lb-empty').toggleClass('d-none', $col.find('.lb-card').length > 0);
+    }
+
+    /** (Re)build a card's "Move to" menu and drag state from its current stage. */
+    function buildMoveMenu($card) {
+        var stage = String($card.attr('data-stage')), next = targetsOf($card), $menu = $card.find('.dropdown-menu');
+        $menu.find('.js-move-item').remove();
+        if (next.length) { $card.attr('draggable', 'true'); } else { $card.removeAttr('draggable'); }
+        if (!next.length) { return; }
+        $menu.append('<li class="js-move-item"><hr class="dropdown-divider"></li><li class="js-move-item"><h6 class="dropdown-header">Move to</h6></li>');
+        next.forEach(function (to) {
+            var label = (stage === STAGE_DROPPED ? 'Re-open as ' : '') + colLabel(to);
+            $menu.append($('<li class="js-move-item"></li>').append(
+                $('<a href="#" class="dropdown-item js-lb-move"></a>').attr('data-to', to).text(label)));
+        });
+    }
+
+    function confirmMove($card, to) {
+        var name = $card.attr('data-name') || 'this lead';
+        if (board().data('mode') === 'lead' && to === STAGE_DROPPED) {
+            return Swal.fire({
+                title: 'Drop "' + name + '"?', input: 'textarea', inputLabel: 'Reason',
+                inputPlaceholder: 'Why is this lead being dropped?', inputAttributes: {maxlength: 1000},
+                showCancelButton: true, confirmButtonText: 'Drop Lead', customClass: {confirmButton: 'is-danger'},
+                inputValidator: function (v) {
+                    v = $.trim(v || '');
+                    if (!v) { return 'Please enter a reason.'; }
+                    if (v.length < 3) { return 'Please enter a meaningful reason.'; }
+                    return null;
+                }
+            });
+        }
+        if (board().data('mode') === 'lead' && to === STAGE_CONVERTED) {
+            return Swal.fire({title: 'Convert "' + name + '" to a project?', text: 'It moves to the Projects board at Project Confirmation.',
+                icon: 'question', showCancelButton: true, confirmButtonText: 'Yes, convert'});
+        }
+        return Promise.resolve({isConfirmed: true});
+    }
+
+    function moveCard($card, to) {
+        var from = String($card.attr('data-stage'));
+        to = String(to);
+        if (from === to) { return; }
+        if (targetsOf($card).indexOf(to) === -1) {
+            Swal.fire({icon: 'info', title: 'Not allowed', text: from === STAGE_CONVERTED
+                ? 'Converted leads continue on the Projects board.'
+                : 'Dropped leads can only be re-opened by an admin.'});
+            return;
+        }
+        confirmMove($card, to).then(function (r) {
+            if (!r || !r.isConfirmed) { return; }
+            $card.addClass('is-saving');
+            UI.post(board().data('move-url'), {id: $card.attr('data-id'), stage: to, reason: typeof r.value === 'string' ? $.trim(r.value) : ''})
+                .done(function (res) {
+                    if (!res || !res.success) {
+                        Swal.fire({icon: 'warning', title: 'Not moved', text: (res && res.message) || 'The change could not be saved.'});
+                        return;
+                    }
+                    var value = parseFloat($card.attr('data-value')) || 0;
+                    colOf(to).find('.lb-col-body').prepend($card);
+                    $card.attr('data-stage', to);
+                    bumpColumn(from, -1, -value);
+                    bumpColumn(to, 1, value);
+                    refreshEmpty(from);
+                    refreshEmpty(to);
+                    if (to === STAGE_CONVERTED || to === STAGE_DROPPED) {
+                        // Closed: no follow-ups or edits from the card any more.
+                        $card.removeClass('fu-overdue fu-today fu-tomorrow');
+                        $card.find('.lb-fu-btn, .fu-chip, .js-open-only').remove();
+                    }
+                    buildMoveMenu($card);
+                    Swal.fire({toast: true, position: 'top-end', icon: 'success', title: res.message || ('Moved to ' + colLabel(to)), timer: 1800, showConfirmButton: false});
+                })
+                .fail(function (xhr, textStatus) { UI.showFailure(xhr, textStatus); })
+                .always(function () { $card.removeClass('is-saving'); });
+        });
+    }
+
+    $(function () { board().find('.lb-card').each(function () { buildMoveMenu($(this)); }); });
+
+    var $dragCard = null;
+
+    $(document).on('dragstart', '#lead-board .lb-card[draggable="true"]', function (e) {
+        $dragCard = $(this);
+        var allowed = targetsOf($dragCard), from = String($dragCard.attr('data-stage'));
+        e.originalEvent.dataTransfer.effectAllowed = 'move';
+        e.originalEvent.dataTransfer.setData('text/plain', $dragCard.attr('data-id'));
+        $dragCard.addClass('is-dragging');
+        board().find('.lb-col').each(function () {
+            var st = String($(this).data('stage'));
+            if (st !== from) { $(this).addClass(allowed.indexOf(st) === -1 ? 'is-drop-no' : 'is-drop-ok'); }
+        });
+    });
+
+    $(document).on('dragend', '#lead-board .lb-card', function () {
+        $(this).removeClass('is-dragging');
+        board().find('.lb-col').removeClass('is-drop-ok is-drop-no is-over');
+        $dragCard = null;
+    });
+
+    $(document).on('dragover', '#lead-board .lb-col', function (e) {
+        if (!$dragCard || !$(this).hasClass('is-drop-ok')) { return; }
+        e.preventDefault();
+        e.originalEvent.dataTransfer.dropEffect = 'move';
+        $(this).addClass('is-over');
+    });
+
+    $(document).on('dragleave', '#lead-board .lb-col', function (e) {
+        if (!$.contains(this, e.relatedTarget)) { $(this).removeClass('is-over'); }
+    });
+
+    $(document).on('drop', '#lead-board .lb-col', function (e) {
+        e.preventDefault();
+        var $card = $dragCard, to = $(this).data('stage');
+        board().find('.lb-col').removeClass('is-drop-ok is-drop-no is-over');
+        if ($card) { moveCard($card, to); }
+    });
+
+    // "Move to" menu: same move without dragging (touch screens, keyboard).
+    $(document).on('click', '#lead-board .js-lb-move', function (e) {
+        e.preventDefault();
+        moveCard($(this).closest('.lb-card'), $(this).data('to'));
+    });
+
+    // ── List view: stage dropdown (same rules as the board) ─────────────
+
+    $(document).on('change', '.js-lead-stage', function () {
+        var $el = $(this), stage = String($el.val()), label = $.trim($el.find('option:selected').text());
+        if (stage === String($el.data('prev'))) { return; }
+        var name = $el.data('name') || 'this lead';
+        if (stage === STAGE_DROPPED) {
+            Swal.fire({
+                title: 'Drop "' + name + '"?', input: 'textarea', inputLabel: 'Reason',
+                inputPlaceholder: 'Why is this lead being dropped?', inputAttributes: {maxlength: 1000},
+                showCancelButton: true, confirmButtonText: 'Drop Lead', customClass: {confirmButton: 'is-danger'},
+                inputValidator: function (v) {
+                    v = $.trim(v || '');
+                    if (!v) { return 'Please enter a reason.'; }
+                    if (v.length < 3) { return 'Please enter a meaningful reason.'; }
+                    return null;
+                }
+            }).then(function (r) {
+                if (!r.isConfirmed) { UI.revert($el); return; }
+                UI.send(urls.stage, {id: $el.data('id'), stage: stage, reason: $.trim(r.value)}, $el);
+            });
+            return;
+        }
+        Swal.fire({title: 'Move "' + name + '" to ' + label + '?', icon: 'question', showCancelButton: true, confirmButtonText: 'Yes, move'})
+            .then(function (r) { r.isConfirmed ? UI.send(urls.stage, {id: $el.data('id'), stage: stage, reason: ''}, $el) : UI.revert($el); });
+    });
+
     // ── Remove a lead attachment (edit form) ────────────────────────────
 
     $(document).on('click', '.js-delete-attachment', function (e) {
