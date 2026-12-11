@@ -4,9 +4,11 @@ namespace backend\controllers;
 
 use backend\assets\ProductAsset;
 use backend\components\ImageUpload;
+use backend\components\Stock;
 use backend\models\Product;
 use backend\models\ProductCategory;
 use backend\models\ProductImage;
+use backend\models\StockMovement;
 use Yii;
 use yii\data\ActiveDataProvider;
 use yii\filters\VerbFilter;
@@ -37,6 +39,7 @@ class ProductController extends Controller
                     'main-image'      => ['POST'],
                     'category-save'   => ['POST'],
                     'category-delete' => ['POST'],
+                    'stock-adjust'    => ['POST'],
                 ],
             ],
         ]);
@@ -126,7 +129,12 @@ class ProductController extends Controller
 
     public function actionView(int $id): string
     {
-        return $this->render('view', ['model' => $this->findModel($id)]);
+        $model = $this->findModel($id);
+        return $this->render('view', [
+            'model'     => $model,
+            'reserved'  => Stock::reserved([(int)$model->id])[(int)$model->id] ?? 0.0,
+            'movements' => StockMovement::find()->where(['product_id' => $model->id])->orderBy(['id' => SORT_DESC])->limit(15)->all(),
+        ]);
     }
 
     public function actionCreate(): string|Response
@@ -203,7 +211,180 @@ class ProductController extends Controller
         if ($q !== '') {
             $query->andWhere(['or', ['like', 'item_name', $q], ['like', 'product_code', $q]]);
         }
-        return $this->asJson(['results' => array_map(fn(Product $p) => $p->toPickerArray(), $query->all())]);
+        $rows     = $query->all();
+        $reserved = Stock::reserved(array_map(fn(Product $p) => (int)$p->id, $rows));
+        return $this->asJson(['results' => array_map(fn(Product $p) => $p->toPickerArray($reserved[(int)$p->id] ?? 0.0), $rows)]);
+    }
+
+    // ─── Stock ──────────────────────────────────────────────────────────────
+
+    /**
+     * Stock overview: every product with on hand, reserved (invoiced, not yet
+     * dispatched), available and minimum level. ?show=low|out|all.
+     */
+    public function actionStock(): string
+    {
+        $req  = Yii::$app->request;
+        $q    = $this->cleanText($req->get('q'));
+        $show = in_array($req->get('show'), ['low', 'out'], true) ? $req->get('show') : 'all';
+
+        $base = Product::find()->alias('p')->where(['p.status' => 1])->andWhere(['!=', 'p.item_type', Product::TYPE_SERVICE]);
+        $query = (clone $base)->with('category');
+        if ($q !== '') {
+            $query->andWhere(['or', ['like', 'p.item_name', $q], ['like', 'p.product_code', $q]]);
+        }
+        if ($show === 'low') {
+            $query->andWhere(['not', ['p.min_stock' => null]])->andWhere('p.stock_qty <= p.min_stock');
+        } elseif ($show === 'out') {
+            $query->andWhere(['<=', 'p.stock_qty', 0]);
+        }
+
+        $dataProvider = new ActiveDataProvider([
+            'query'      => $query,
+            'pagination' => ['pageSize' => 30],
+            'sort'       => [
+                'defaultOrder' => ['item_name' => SORT_ASC],
+                'attributes'   => [
+                    'item_name' => ['asc' => ['p.item_name' => SORT_ASC], 'desc' => ['p.item_name' => SORT_DESC], 'label' => 'Product'],
+                    'stock_qty' => ['asc' => ['p.stock_qty' => SORT_ASC], 'desc' => ['p.stock_qty' => SORT_DESC], 'label' => 'On hand'],
+                ],
+            ],
+        ]);
+        $ids = array_map(fn(Product $p) => (int)$p->id, $dataProvider->getModels());
+
+        $counts = (clone $base)->select([
+            'total' => 'COUNT(*)',
+            'low'   => 'SUM(p.min_stock IS NOT NULL AND p.stock_qty <= p.min_stock)',
+            'out'   => 'SUM(p.stock_qty <= 0)',
+        ])->asArray()->one();
+
+        return $this->render('stock', [
+            'dataProvider' => $dataProvider,
+            'reserved'     => Stock::reserved($ids),
+            'counts'       => array_map('intval', $counts ?: []),
+            'filters'      => ['q' => $q, 'show' => $show],
+            'canAdjust'    => \common\components\UserAccess::checkAccess('product/stock-adjust'),
+        ]);
+    }
+
+    /** Stock history of every product, newest first, with filters. */
+    public function actionStockHistory(): string
+    {
+        $req  = Yii::$app->request;
+        $pid  = (int)$req->get('product_id');
+        $type = (int)$req->get('type');
+        $from = $this->cleanDate($req->get('from'));
+        $to   = $this->cleanDate($req->get('to'));
+        if ($from && $to && $from > $to) {
+            [$from, $to] = [$to, $from];
+        }
+
+        $query = StockMovement::find()->with('product');
+        if ($pid > 0) {
+            $query->andWhere(['product_id' => $pid]);
+        }
+        if (isset(StockMovement::typeOptions()[$type])) {
+            $query->andWhere(['movement_type' => $type]);
+        }
+        if ($from) {
+            $query->andWhere(['>=', 'created_at', $from . ' 00:00:00']);
+        }
+        if ($to) {
+            $query->andWhere(['<=', 'created_at', $to . ' 23:59:59']);
+        }
+        $dataProvider = new ActiveDataProvider([
+            'query'      => $query->orderBy(['id' => SORT_DESC]),
+            'pagination' => ['pageSize' => 40],
+            'sort'       => false,
+        ]);
+        $userIds = array_filter(array_map(fn(StockMovement $m) => (int)$m->created_by, $dataProvider->getModels()));
+
+        return $this->render('stock-history', [
+            'dataProvider' => $dataProvider,
+            'users'        => \backend\models\User::displayNames(array_values(array_unique($userIds))),
+            'products'     => Product::find()->select(['item_name', 'id'])->where(['status' => 1])
+                ->andWhere(['!=', 'item_type', Product::TYPE_SERVICE])->orderBy('item_name')->indexBy('id')->column(),
+            'filters'      => ['product_id' => $pid, 'type' => $type, 'from' => $from, 'to' => $to],
+        ]);
+    }
+
+    /**
+     * Add stock, remove stock or set the counted quantity (POST).
+     * Fields: mode = in | out | set, qty, unit (any unit of the same kind — 500 Gram
+     * on a Kg product is saved as 0.5 Kg), note, back = stock | view.
+     */
+    public function actionStockAdjust(int $id): Response
+    {
+        $model = $this->findModel($id);
+        $req   = Yii::$app->request;
+        $back  = $req->post('back') === 'stock' ? ['stock'] : ['view', 'id' => $model->id];
+        $mode  = (string)$req->post('mode');
+        $raw   = trim((string)(is_scalar($req->post('qty')) ? $req->post('qty') : ''));
+        $note  = trim(mb_substr((string)(is_scalar($req->post('note')) ? $req->post('note') : ''), 0, 500));
+
+        if (!Stock::tracks($model)) {
+            Yii::$app->session->setFlash('error', 'Services do not keep stock.');
+            return $this->redirect($back);
+        }
+        if (!in_array($mode, ['in', 'out', 'set'], true) || !is_numeric($raw) || (float)$raw < 0 || (float)$raw > 999999999
+            || ($mode !== 'set' && (float)$raw <= 0)) {
+            Yii::$app->session->setFlash('error', 'Enter a valid quantity.');
+            return $this->redirect($back);
+        }
+        $entered = Product::normaliseUnit(is_scalar($req->post('unit')) ? (string)$req->post('unit') : '') ?: $model->units;
+        if (!in_array($entered, Product::convertibleUnits($model->units), true)) {
+            Yii::$app->session->setFlash('error', 'Stock of this product is kept in ' . $model->units . '; ' . $entered . ' cannot be converted to it.');
+            return $this->redirect($back);
+        }
+        $qty = Product::convertQty((float)$raw, $entered, $model->units);
+        if (!Product::unitAllowsDecimals($model->units) && abs($qty - round($qty)) > 0.0005) {
+            Yii::$app->session->setFlash('error', $model->units . ' is counted in whole numbers — ' . Stock::fmtUnit($qty, $model->units) . ' is not allowed.');
+            return $this->redirect($back);
+        }
+        if ($qty <= 0 && $mode !== 'set') {
+            Yii::$app->session->setFlash('error', 'That quantity is too small to record in ' . $model->units . '.');
+            return $this->redirect($back);
+        }
+        if ($mode !== 'in' && $note === '') {
+            Yii::$app->session->setFlash('error', 'Add a reason for removing or correcting stock (e.g. damaged, recount).');
+            return $this->redirect($back);
+        }
+        if ($entered !== $model->units) {
+            $note = trim($note . ' (entered as ' . Stock::fmtUnit($raw, $entered) . ')');
+        }
+
+        $db = Yii::$app->db;
+        $tx = $db->beginTransaction();
+        try {
+            $current = (float)$db->createCommand('SELECT stock_qty FROM ' . Product::tableName() . ' WHERE id = :id FOR UPDATE', [':id' => $model->id])->queryScalar();
+            if ($mode === 'out' && $qty > $current + 0.0005) {
+                $tx->rollBack();
+                Yii::$app->session->setFlash('error', 'Only ' . Stock::fmtUnit($current, $model->units) . ' in stock — cannot remove ' . Stock::fmtUnit($qty, $model->units) . '.');
+                return $this->redirect($back);
+            }
+            $change = match ($mode) { 'in' => $qty, 'out' => -$qty, 'set' => round($qty - $current, 3) };
+            if (abs($change) < 0.0005) {
+                $tx->rollBack();
+                Yii::$app->session->setFlash('success', 'Stock is already ' . Stock::fmt($current) . ' ' . $model->units . '. Nothing changed.');
+                return $this->redirect($back);
+            }
+            $type    = $mode === 'in' ? StockMovement::TYPE_IN : StockMovement::TYPE_ADJUST;
+            $balance = Stock::move((int)$model->id, $type, $change, [], $note !== '' ? mb_substr($note, 0, 500) : null);
+            $tx->commit();
+        } catch (\Throwable $e) {
+            $tx->rollBack();
+            throw $e;
+        }
+        Yii::$app->session->setFlash('success', '"' . $model->item_name . '" stock is now ' . Stock::fmt($balance) . ' ' . $model->units . '.');
+        return $this->redirect($back);
+    }
+
+    /** Y-m-d or ''. */
+    private function cleanDate($v): string
+    {
+        $v = is_scalar($v) ? trim((string)$v) : '';
+        $d = \DateTime::createFromFormat('!Y-m-d', $v);
+        return $d && $d->format('Y-m-d') === $v ? $v : '';
     }
 
     // ─── Categories ─────────────────────────────────────────────────────────
@@ -281,8 +462,13 @@ class ProductController extends Controller
             $model->specList    = isset($post['specList']) && is_array($post['specList']) ? $post['specList'] : [];
 
             if ($model->validate() && $this->checkImages($model)) {
+                $isNew = $model->isNewRecord;
                 $model->save(false);
                 $this->storeImages($model);
+                // Opening stock is recorded through the stock history, never written directly.
+                if ($isNew && Stock::tracks($model) && (float)$model->openingStock > 0) {
+                    Stock::move((int)$model->id, StockMovement::TYPE_OPENING, (float)$model->openingStock, [], 'Opening stock');
+                }
                 Yii::$app->session->setFlash('success', $done);
                 if ($req->post('after') === 'new') {
                     return $this->redirect(['create', 'category_id' => $model->category_id]);

@@ -736,6 +736,11 @@ class UserAccess
             'review/feedback' => ['review/view'],
             'review/pages'    => ['review/page-create', 'review/page-update', 'review/page-delete'],
             'mail/index'      => ['mail/view', 'mail/attachment'],
+            // Stock: the list includes its history; updating stock includes seeing it.
+            'product/stock'        => ['product/stock-history'],
+            'product/stock-adjust' => ['product/stock', 'product/stock-history'],
+            // Whoever may dispatch an invoice may also undo that dispatch.
+            'invoice/dispatch'     => ['invoice/undo-dispatch'],
             'product/categories' => [
                 'product/category-save',
                 'product/category-delete',

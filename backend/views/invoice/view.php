@@ -112,6 +112,77 @@ html, body, #invoice_div, #printdiv {
     </a>
 </div>
 
+<?php
+// ── Dispatch & stock: stock goes down only when the goods are marked dispatched ──
+$stockLines  = $isDraft ? [] : \backend\components\Stock::invoiceLines($model);
+$isDispatched = (int) $model->dispatch_status === 1;
+$canDispatch = \common\components\UserAccess::checkAccess('invoice/dispatch');
+if ($stockLines || $isDispatched):
+    $short = \backend\components\Stock::shortages($model, $stockLines);
+    $fmtQ  = fn($v) => \backend\components\Stock::fmt($v);
+?>
+<div class="action-bar d-block">
+    <div class="card <?= $isDispatched ? 'border-success' : ($short && !$isCancelled ? 'border-danger' : '') ?>">
+        <div class="card-header bg-white d-flex flex-wrap align-items-center gap-2">
+            <span class="fw-semibold flex-grow-1"><i class="bi bi-truck me-1"></i> Dispatch &amp; stock</span>
+            <?php if ($isDispatched && !$model->dispatched_at): ?>
+                <span class="badge text-bg-secondary" title="Confirmed before stock tracking started; its goods were not taken out of stock">Dispatched before stock tracking</span>
+            <?php elseif ($isDispatched): ?>
+                <span class="badge text-bg-success">Dispatched <?= $model->dispatched_at ? date('d M Y, h:i A', strtotime($model->dispatched_at)) : '' ?>
+                    <?php if ($model->dispatched_by && ($by = \backend\models\User::displayNames([(int) $model->dispatched_by])[(int) $model->dispatched_by] ?? null)): ?>· <?= Html::encode($by) ?><?php endif; ?></span>
+                <?php if ($canDispatch): ?>
+                    <form method="post" action="<?= Url::to(['undo-dispatch', 'id' => $model->id]) ?>" id="undo-dispatch-form" class="d-inline">
+                        <input type="hidden" name="<?= $csrfParam ?>" value="<?= $csrfToken ?>">
+                        <input type="hidden" name="reason" value="">
+                        <button type="button" class="btn btn-outline-danger btn-sm" id="btn-undo-dispatch"><i class="bi bi-arrow-counterclockwise"></i> Undo dispatch</button>
+                    </form>
+                <?php endif; ?>
+            <?php elseif ($isCancelled): ?>
+                <span class="badge text-bg-secondary">Not dispatched</span>
+            <?php else: ?>
+                <span class="badge text-bg-warning">Awaiting dispatch</span>
+                <?php if ($canDispatch): ?>
+                    <form method="post" action="<?= Url::to(['dispatch', 'id' => $model->id]) ?>" id="dispatch-form" class="d-inline">
+                        <input type="hidden" name="<?= $csrfParam ?>" value="<?= $csrfToken ?>">
+                        <button type="button" class="btn btn-success btn-sm" id="btn-dispatch" <?= $short ? 'disabled title="Not enough stock — add stock first"' : '' ?>><i class="bi bi-box-arrow-right"></i> Mark as dispatched</button>
+                    </form>
+                <?php endif; ?>
+            <?php endif; ?>
+        </div>
+        <?php if ($isCancelled && $isDispatched): ?>
+            <div class="alert alert-warning rounded-0 border-0 mb-0 py-2 small">This invoice is cancelled but its goods were dispatched. If the goods came back, use <b>Undo dispatch</b> to put them back into stock.</div>
+        <?php elseif ($short && !$isDispatched && !$isCancelled): ?>
+            <div class="alert alert-danger rounded-0 border-0 mb-0 py-2 small"><b>Cannot dispatch yet.</b> <?= Html::encode(implode(' · ', $short)) ?></div>
+        <?php endif; ?>
+        <?php if ($stockLines): ?>
+        <table class="table table-sm mb-0 small align-middle">
+            <thead class="table-light"><tr><th>Product</th><th class="text-end"><?= $isDispatched ? 'Dispatched' : 'To dispatch' ?></th><th class="text-end">In stock now</th><th>Status</th></tr></thead>
+            <tbody>
+            <?php foreach ($stockLines as $l): $p = $l['product']; $have = (float) $p->stock_qty;
+                $unitNote = ($l['entered'] ? '<div class="text-muted">invoiced as ' . Html::encode(implode(' + ', $l['entered'])) . '</div>' : '')
+                    . ($l['bad'] ? '<div class="text-danger">+ ' . Html::encode(implode(', ', $l['bad'])) . ' — unit cannot be converted to ' . Html::encode($p->units) . '</div>' : '');
+                $wholeBad = !\backend\models\Product::unitAllowsDecimals($p->units) && abs($l['qty'] - round($l['qty'])) > 0.0005; ?>
+                <tr>
+                    <td><?= \common\components\UserAccess::checkAccess('product/view') ? Html::a(Html::encode($p->item_name), ['/product/view', 'id' => $p->id], ['target' => '_blank']) : Html::encode($p->item_name) ?></td>
+                    <td class="text-end"><?= $fmtQ($l['qty']) ?> <?= Html::encode($p->units) ?><?= $unitNote ?></td>
+                    <td class="text-end"><?= $fmtQ($have) ?> <?= Html::encode($p->units) ?></td>
+                    <td>
+                        <?php if ($isDispatched): ?><span class="text-success"><i class="bi bi-check-circle"></i> Dispatched</span>
+                        <?php elseif ($l['bad']): ?><span class="text-danger fw-semibold"><i class="bi bi-x-circle"></i> Fix the unit on the invoice</span>
+                        <?php elseif ($wholeBad): ?><span class="text-danger fw-semibold"><i class="bi bi-x-circle"></i> <?= Html::encode($p->units) ?> must be a whole number</span>
+                        <?php elseif ($l['qty'] > $have + 0.0005): ?><span class="text-danger fw-semibold"><i class="bi bi-x-circle"></i> Short by <?= $fmtQ($l['qty'] - $have) ?> <?= Html::encode($p->units) ?></span>
+                        <?php elseif ($p->min_stock !== null && $have - $l['qty'] <= (float) $p->min_stock): ?><span class="text-warning"><i class="bi bi-exclamation-triangle"></i> Available — falls below minimum after dispatch</span>
+                        <?php else: ?><span class="text-success"><i class="bi bi-check-circle"></i> Available</span><?php endif; ?>
+                    </td>
+                </tr>
+            <?php endforeach; ?>
+            </tbody>
+        </table>
+        <?php endif; ?>
+    </div>
+</div>
+<?php endif; ?>
+
 <!-- ── Invoice document (shared with print.php / download-pdf) ── -->
 <?= $this->render('_invoice_doc', [
     'model'       => $model,
@@ -159,6 +230,33 @@ html, body, #invoice_div, #printdiv {
             cancelButtonText: 'Cancel'
         }).then(function (r) {
             if (r.isConfirmed) document.getElementById('confirm-invoice-form').submit();
+        });
+    });
+}());
+
+// Dispatch: confirm, then the stock of each product goes down.
+(function () {
+    var btn = document.getElementById('btn-dispatch');
+    if (btn) btn.addEventListener('click', function () {
+        Swal.fire({
+            icon: 'question', title: 'Mark as dispatched?',
+            text: 'The goods on this invoice will be taken out of stock.',
+            showCancelButton: true, confirmButtonText: 'Yes, dispatched', cancelButtonText: 'Cancel'
+        }).then(function (r) { if (r.isConfirmed) document.getElementById('dispatch-form').submit(); });
+    });
+    var undo = document.getElementById('btn-undo-dispatch');
+    if (undo) undo.addEventListener('click', function () {
+        Swal.fire({
+            icon: 'warning', title: 'Undo dispatch?',
+            text: 'The dispatched quantities will be put back into stock.',
+            input: 'text', inputPlaceholder: 'Reason (e.g. goods returned, marked by mistake)',
+            inputValidator: function (v) { return v && v.trim() ? null : 'Give a reason.'; },
+            showCancelButton: true, confirmButtonText: 'Undo dispatch', confirmButtonColor: '#dc3545'
+        }).then(function (r) {
+            if (!r.isConfirmed) return;
+            var f = document.getElementById('undo-dispatch-form');
+            f.querySelector('[name=reason]').value = r.value;
+            f.submit();
         });
     });
 }());

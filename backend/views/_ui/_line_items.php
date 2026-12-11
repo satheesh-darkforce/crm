@@ -7,6 +7,10 @@
  * field stays editable. Totals update live; the server recalculates on save
  * (LineItems::read()).
  *
+ * Each catalogue product shows its stock under the picker (out of stock, only
+ * N in stock, low stock); quotations and invoices can still be saved — stock
+ * only goes down when an invoice is dispatched.
+ *
  * @var yii\web\View $this
  * @var string $name      field prefix, e.g. 'QuoteItems' → QuoteItems[0][quantity]
  * @var array  $lines     rows as LineItems / ClientQuotationItem::toLine() return them
@@ -34,23 +38,32 @@ foreach (Product::UNIT_GROUPS as $g) {
         $countUnits = array_merge($countUnits, array_keys($g['units']));
     }
 }
+// Stock of the products already on the lines (edit / re-shown form).
+$lineIds  = array_values(array_filter(array_map(fn($l) => (int)($l['product_id'] ?? 0), $lines)));
+$products = $lineIds ? Product::find()->where(['id' => $lineIds])->indexBy('id')->all() : [];
+$reserved = $lineIds ? \backend\components\Stock::reserved($lineIds) : [];
 $fmt = fn($v, int $d = 2) => $v === null || $v === '' ? '' : rtrim(rtrim(number_format((float)$v, $d, '.', ''), '0'), '.');
 
-$row = function (int $i, array $l) use ($name, $units, $gst, $fmt) {
+$row = function (int $i, array $l) use ($name, $units, $gst, $fmt, $products, $reserved) {
     $f = fn(string $k) => $name . "[$i][$k]";
     $productLabel = '';
+    $stockAttr    = '';
     if (!empty($l['product_id'])) {
-        $p = Product::findOne((int)$l['product_id']);
+        $p = $products[(int)$l['product_id']] ?? null;
+        if ($p) {
+            $stockAttr = ' data-stock="' . Html::encode(Json::encode($p->toPickerArray($reserved[(int)$p->id] ?? 0.0))) . '"';
+        }
         $productLabel = $p ? trim(($p->product_code ? $p->product_code . ' · ' : '') . $p->item_name) : 'Product #' . (int)$l['product_id'];
     }
     ob_start(); ?>
-    <div class="li-row" data-line>
+    <div class="li-row" data-line<?= $stockAttr ?>>
         <div class="li-cell li-num" aria-hidden="true"><span class="li-index"><?= $i + 1 ?></span></div>
         <div class="li-cell li-item">
             <label class="li-label">Product</label>
             <select class="form-select form-select-sm js-li-product" name="<?= $f('product_id') ?>" aria-label="Product">
                 <?php if (!empty($l['product_id'])): ?><option value="<?= (int)$l['product_id'] ?>" selected><?= Html::encode($productLabel) ?></option><?php endif; ?>
             </select>
+            <div class="li-stock js-li-stock" aria-live="polite"></div>
         </div>
         <div class="li-cell li-qty">
             <label class="li-label">Qty</label>
@@ -101,7 +114,8 @@ $row = function (int $i, array $l) use ($name, $units, $gst, $fmt) {
      data-tax-mode="<?= (int)$taxMode ?>"
      data-tax-mode-input="<?= Html::encode($taxModeInput ?? '') ?>"
      data-total-target="<?= Html::encode($totalTarget ?? '') ?>"
-     data-count-units="<?= Html::encode(Json::encode($countUnits)) ?>">
+     data-count-units="<?= Html::encode(Json::encode($countUnits)) ?>"
+     data-unit-factors="<?= Html::encode(Json::encode(Product::UNIT_FACTORS)) ?>">
 
     <?php if ($errors): ?>
         <div class="alert alert-danger py-2 small mb-2"><ul class="mb-0 ps-3"><?php foreach ($errors as $e): ?><li><?= Html::encode($e) ?></li><?php endforeach; ?></ul></div>

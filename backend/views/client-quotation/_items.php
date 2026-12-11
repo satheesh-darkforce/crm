@@ -7,6 +7,7 @@
  */
 
 use backend\components\LineItems;
+use backend\components\Stock;
 use backend\models\ClientQuotationItem;
 use yii\bootstrap5\Html;
 
@@ -20,12 +21,55 @@ $t      = LineItems::totals($lines, $mode);
 $money  = fn($v, int $dp = 2) => '₹' . Yii::$app->formatter->asDecimal((float)$v, $dp);
 $qty    = fn($v) => rtrim(rtrim(number_format((float)$v, 3, '.', ''), '0'), '.');
 $hasDisc = $t['discount_total'] > 0;
+
+// Stock of each quoted product against the quoted quantity, converted to the
+// product's unit (quotes never change stock). A line in a unit of another kind
+// (Cu.ft on a Nos product) is flagged instead.
+$need = [];
+$badUnit = [];
+foreach ($items as $it) {
+    if ($it->product_id && $it->product && Stock::tracks($it->product)) {
+        $q = \backend\models\Product::convertQty((float)$it->quantity, $it->unit, $it->product->units);
+        if ($q === null) {
+            $badUnit[$it->id] = true;
+            continue;
+        }
+        $need[(int)$it->product_id] = ($need[(int)$it->product_id] ?? 0) + $q;
+    }
+}
+$stockTag = function (ClientQuotationItem $it) use ($need, $badUnit): string {
+    $p = $it->product;
+    if (!$it->product_id || !$p || !Stock::tracks($p)) {
+        return '';
+    }
+    if (isset($badUnit[$it->id])) {
+        return '<span class="ui-pill tone-danger" title="Stock of this product is kept in ' . Html::encode($p->units) . '">Unit ' . Html::encode($it->unit) . ' does not match stock unit ' . Html::encode($p->units) . '</span>';
+    }
+    $have = (float)$p->stock_qty;
+    $u    = Html::encode($p->units);
+    if ($have <= 0) {
+        return '<span class="ui-pill tone-danger">Out of stock</span>';
+    }
+    if (($need[(int)$p->id] ?? 0) > $have + 0.0005) {
+        return '<span class="ui-pill tone-danger">Only ' . Stock::fmt($have) . ' ' . $u . ' in stock</span>';
+    }
+    [$st] = Stock::state($p);
+    return '<span class="ui-pill tone-' . ($st === 'low' ? 'warning' : 'success') . '">' . ($st === 'low' ? 'Low stock: ' : 'In stock: ') . Stock::fmt($have) . ' ' . $u . '</span>';
+};
+$shortItems = array_filter($items, fn($it) => $it->product_id && $it->product && Stock::tracks($it->product)
+    && (isset($badUnit[$it->id]) || ($need[(int)$it->product_id] ?? 0) > (float)$it->product->stock_qty + 0.0005));
 ?>
 <div class="cq-section">
     <div class="cq-section-head">
         <span class="cq-section-icon icon-info"><i class="fas fa-list-ul"></i></span>
         <h5>Items <span class="text-muted fw-normal small">· <?= Html::encode(LineItems::taxModeOptions()[$mode] ?? '') ?></span></h5>
     </div>
+    <?php if ($shortItems): ?>
+        <div class="alert alert-warning py-2 small d-flex gap-2 align-items-start">
+            <i class="fas fa-triangle-exclamation mt-1"></i>
+            <div><b><?= count($shortItems) === 1 ? 'One item needs' : count($shortItems) . ' items need' ?> attention:</b> not enough stock, or a unit that does not match the product's stock unit. The quote can still be sent, but the goods cannot be dispatched until stock (or the unit) is corrected.</div>
+        </div>
+    <?php endif; ?>
     <div class="table-responsive">
         <table class="table list-table ui-table stack mb-0">
             <thead class="table-light">
@@ -41,7 +85,7 @@ $hasDisc = $t['discount_total'] > 0;
                     <td class="cell-num muted"><?= $i + 1 ?></td>
                     <td class="cell-title wrap">
                         <?= Html::encode($it->description) ?>
-                        <?php if ($it->product_id && $it->product): ?><div class="sub"><?= Html::a(Html::encode($it->product->product_code ?: 'Product'), ['/product/view', 'id' => $it->product_id], ['class' => 'text-muted']) ?></div><?php endif; ?>
+                        <?php if ($it->product_id && $it->product): ?><div class="sub"><?= Html::a(Html::encode($it->product->product_code ?: 'Product'), ['/product/view', 'id' => $it->product_id], ['class' => 'text-muted']) ?> <?= $stockTag($it) ?></div><?php endif; ?>
                     </td>
                     <td class="mono" data-label="HSN / SAC"><?= Html::encode($it->hsn_sac ?: '—') ?></td>
                     <td class="text-end num nowrap" data-label="Qty"><?= $qty($it->quantity) ?> <?= Html::encode($it->unit) ?></td>

@@ -108,20 +108,20 @@ class Developer extends ActiveRecord
                 'leadfollowers/admin', 'leadfollowers/create', 'leadfollowers/update', 'leadfollowers/view', 'lead/changefollowupstatus', 'leadfollowers/viewattachments',
                 'client/admin', 'client/create', 'client/update', 'client/view',
                 'client-quotation/index', 'client-quotation/create', 'client-quotation/update', 'client-quotation/add-child',
-                'product/index',
+                'product/index', 'product/stock',
                 'review/request', 'review/feedback',
                 'mail/send', 'mail/index',
             ],
         ],
         'accounts' => [
             'label' => 'Accounts',
-            'hint'  => 'Invoices, proforma, payments received, GST report, bank details',
+            'hint'  => 'Invoices, proforma, payments received, GST report, bank details, stock & dispatch',
             'perms' => [
                 'invoice/admin', 'invoice/create', 'invoice/view', 'invoice/addinvoice', 'invoice/confirminvoice', 'invoice/downloadinvoicepdf',
                 'invoice/printinvoice', 'invoice/converttoinvoice', 'invoice/monthlyreport', 'invoice/updatetds', 'invoice/proforma', 'invoice/addproformainvoice',
                 'invoicereceipt/admin', 'invoicereceipt/create', 'invoicereceipt/view', 'invoicereceipt/addreceipt', 'invoicereceipt/downloadinvoicepdf',
                 'client/admin', 'client/view', 'client-quotation/index', 'client-quotation/create-invoice', 'bankdetails/admin', 'bankdetails/view',
-                'product/index',
+                'product/index', 'product/stock-adjust', 'invoice/dispatch',
                 'mail/send', 'mail/index',
             ],
         ],
@@ -152,7 +152,7 @@ class Developer extends ActiveRecord
         'field' => [
             'label' => 'Field / Installation',
             'hint'  => 'Attendance, leave and holidays, plus the product catalogue',
-            'perms' => ['product/index'],
+            'perms' => ['product/index', 'product/stock'],
         ],
     ];
 

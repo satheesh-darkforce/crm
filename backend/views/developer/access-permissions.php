@@ -187,6 +187,7 @@ $menus = [
             ['menu_name' => 'Print Invoice',       'menu_path' => 'invoice/printinvoice'    ],
             ['menu_name' => 'Convert To Invoice',  'menu_path' => 'invoice/converttoinvoice'],
             ['menu_name' => 'Cancel Invoice',      'menu_path' => 'invoice/cancelinvoice'   ],
+            ['menu_name' => 'Dispatch goods (reduces stock)', 'menu_path' => 'invoice/dispatch' ],
             ['menu_name' => 'Monthly Report',      'menu_path' => 'invoice/monthlyreport'   ],
             ['menu_name' => 'Update TDS',          'menu_path' => 'invoice/updatetds'       ],
             ['menu_name' => 'Proforma Invoice',    'menu_path' => 'invoice/proforma'        ],
@@ -239,6 +240,8 @@ $menus = [
             ['menu_name' => 'Create',           'menu_path' => 'product/create'     ],
             ['menu_name' => 'Update',           'menu_path' => 'product/update'     ],
             ['menu_name' => 'Categories',       'menu_path' => 'product/categories' ],
+            ['menu_name' => 'Stock & history (view)', 'menu_path' => 'product/stock' ],
+            ['menu_name' => 'Update stock',     'menu_path' => 'product/stock-adjust' ],
         ],
     ],
     [

@@ -69,6 +69,21 @@
                 ($opt.data('decimals') === 1 || $opt.data('decimals') === '1' ? ' (decimals allowed, e.g. 12.5).' : ' (whole numbers only).');
         }
         $('#unit-hint').text(hint);
+        $('.p-stock-unit').text(unit || 'units');
+        // Existing stock: say how a unit change affects it (the server converts or refuses).
+        var $st = $('#stock-section'), orig = $st.data('orig-unit'), have = parseFloat($st.data('stock')) || 0;
+        var f = $st.data('unit-factors') || {}, $note = $('#stock-unit-note');
+        if (!$note.length) { return; }
+        if (!orig || !unit || unit === orig || !have) { $note.addClass('d-none').empty(); return; }
+        var a = f[orig], b = f[unit];
+        if (a && b && a[0] === b[0]) {
+            var conv = Math.round(have * a[1] / b[1] * 1000) / 1000;
+            $note.removeClass('d-none alert-danger').addClass('alert-info')
+                .text('On save the stock is converted: ' + have + ' ' + orig + ' = ' + conv + ' ' + unit + ' (the minimum too, unless you change it).');
+        } else {
+            $note.removeClass('d-none alert-info').addClass('alert-danger')
+                .text('This product has ' + have + ' ' + orig + ' in stock. ' + unit + ' is a different kind of unit, so it cannot be converted — set the stock to 0 first, or pick a unit of the same kind.');
+        }
     }
     $(document).on('change', '#product-units', updateUnit);
     $(function () { updateUnit(); });

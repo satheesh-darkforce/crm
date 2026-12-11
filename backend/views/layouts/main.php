@@ -232,9 +232,11 @@ $navAria   = fn(string $id): string => $id === $activeNav ? 'true' : 'false';
 
     <?php ob_start(); ?>
     <!-- 2b. Products & services catalogue -->
-    <?php if ($nav('product/index') || $nav('product/create') || $nav('product/categories')): ?>
+    <?php if ($nav('product/index') || $nav('product/create') || $nav('product/categories') || $nav('product/stock')):
+        $lowStock = $nav('product/stock') ? \backend\components\Stock::lowStockCount() : 0; ?>
     <a class="nav-group-toggle" data-bs-toggle="collapse" href="#nav-products" aria-expanded="<?= $navAria('nav-products') ?>">
         <span class="sidebar-icon"><i class="fas fa-boxes"></i></span> Products
+        <?php if ($lowStock): ?><span class="badge bg-warning text-dark" title="Products at or below minimum stock"><?= $lowStock ?></span><?php endif; ?>
         <span class="arrow"><i class="fas fa-caret-right"></i></span>
     </a>
     <div class="collapse nav-sublist <?= $navOpen('nav-products') ?>" id="nav-products">
@@ -246,6 +248,10 @@ $navAria   = fn(string $id): string => $id === $activeNav ? 'true' : 'false';
         <?php endif; ?>
         <?php if ($nav('product/categories')): ?>
         <a class="nav-link" href="<?= \yii\helpers\Url::to(['/product/categories']) ?>">Categories</a>
+        <?php endif; ?>
+        <?php if ($nav('product/stock')): ?>
+        <a class="nav-link" href="<?= \yii\helpers\Url::to(['/product/stock']) ?>">Stock<?php if ($lowStock): ?> <span class="badge bg-warning text-dark"><?= $lowStock ?> low</span><?php endif; ?></a>
+        <a class="nav-link" href="<?= \yii\helpers\Url::to(['/product/stock-history']) ?>">Stock history</a>
         <?php endif; ?>
     </div>
     <?php endif; ?>

@@ -40,6 +40,29 @@ $name  = $user ? ($user->first_name ?? '') ?: $user->username : '';
         </div>
     </div>
 
+    <?php // Stock alerts: products at / below minimum, invoices whose goods still have to go out.
+    $lowStock = $ca('product/stock') ? \backend\components\Stock::lowStockCount() : 0;
+    $toDispatch = $ca('invoice/dispatch') ? (int) \backend\models\Invoice::find()->alias('i')
+        ->where(['i.status' => 1, 'i.invoice_status' => 1, 'i.dispatch_status' => 0])
+        ->andWhere(['exists', \backend\models\InvoiceDetails::find()->alias('d')
+            ->innerJoin(\backend\models\Product::tableName() . ' p', 'p.id = d.product_id AND p.item_type <> ' . \backend\models\Product::TYPE_SERVICE)
+            ->where('d.invoice_id = i.id AND d.status = 1')])
+        ->count() : 0; ?>
+    <?php if ($lowStock): ?>
+        <div class="alert alert-warning d-flex align-items-center gap-2 py-2 mb-3">
+            <i class="fas fa-boxes-stacked"></i>
+            <div class="flex-grow-1"><b><?= $lowStock ?> product<?= $lowStock === 1 ? ' is' : 's are' ?> at or below minimum stock.</b> Please update stock.</div>
+            <?= Html::a('View low stock', ['/product/stock', 'show' => 'low'], ['class' => 'btn btn-sm btn-warning']) ?>
+        </div>
+    <?php endif; ?>
+    <?php if ($toDispatch): ?>
+        <div class="alert alert-info d-flex align-items-center gap-2 py-2 mb-3">
+            <i class="fas fa-truck"></i>
+            <div class="flex-grow-1"><b><?= $toDispatch ?> invoice<?= $toDispatch === 1 ? ' has' : 's have' ?> goods waiting to be dispatched.</b> Open the invoice and mark it dispatched when the goods leave — stock goes down then.</div>
+            <?= Html::a('Invoices', ['/invoice/index'], ['class' => 'btn btn-sm btn-outline-primary']) ?>
+        </div>
+    <?php endif; ?>
+
     <!-- Period chips (old dashboard) -->
     <nav class="gd-periods" aria-label="Period">
         <?php foreach (GdDashboard::PERIODS as $key => [$text]): ?>

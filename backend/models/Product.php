@@ -36,6 +36,8 @@ use yii\db\ActiveRecord;
  * @property string|null $updated_at
  * @property int|null    $updated_by
  * @property int         $status            1 = live, 0 = removed (soft delete)
+ * @property string      $stock_qty         quantity on hand (changed only by backend\components\Stock)
+ * @property string|null $min_stock         low-stock alert level
  *
  * @property ProductCategory|null $category
  * @property ProductImage[]       $images
@@ -56,6 +58,9 @@ class Product extends ActiveRecord
     public array $featureList = [];
     public array $specList = [];
 
+    /** Stock on hand to start with (new products only; recorded as opening stock). */
+    public $openingStock = null;
+
     public static function tableName(): string
     {
         return 'delivery_product_details';
@@ -63,7 +68,7 @@ class Product extends ActiveRecord
 
     protected static function guardedAttributes(): array
     {
-        return ['features', 'specs', 'image', 'status', 'serial_no', 'created_at', 'created_by', 'updated_at', 'updated_by'];
+        return ['features', 'specs', 'image', 'status', 'stock_qty', 'serial_no', 'created_at', 'created_by', 'updated_at', 'updated_by'];
     }
 
     public static function typeOptions(): array
@@ -86,6 +91,58 @@ class Product extends ActiveRecord
         'service'  => ['label' => 'Service / time',  'decimals' => true,  'units' => ['Job' => 'Job / package', 'Lot' => 'Lot', 'Visit' => 'Visit', 'Hour' => 'Hour',
                                                                                      'Day' => 'Day', 'Month' => 'Month', 'Year' => 'Year']],
     ];
+
+    /**
+     * Size of each unit in its group's base unit, for stock conversion:
+     * area → Sq.ft, length → Mtr, weight → Kg, volume → Ltr.
+     * Count units convert only to themselves (a Box is not a fixed number of
+     * pieces), except Nos ⇄ Piece which both mean one item. Services keep no stock.
+     */
+    const UNIT_FACTORS = [
+        'Sq.ft' => ['area', 1.0],        'Sq.m'  => ['area', 10.7639104],
+        'Mtr'   => ['length', 1.0],      'Ft'    => ['length', 0.3048], 'Rft' => ['length', 0.3048], 'Cm' => ['length', 0.01],
+        'Kg'    => ['weight', 1.0],      'Gram'  => ['weight', 0.001],  'Ton' => ['weight', 1000.0],
+        'Ltr'   => ['volume', 1.0],      'Cu.ft' => ['volume', 28.3168466],
+        'Nos'   => ['each', 1.0],        'Piece' => ['each', 1.0],
+        'Panel' => ['panel', 1.0], 'Roll' => ['roll', 1.0], 'Set' => ['set', 1.0], 'Pair' => ['pair', 1.0],
+        'Box'   => ['box', 1.0],   'Bag'  => ['bag', 1.0],  'Bunch' => ['bunch', 1.0],
+    ];
+
+    /**
+     * $qty in unit $from expressed in unit $to (rounded to 3 decimals), or null
+     * when the two units cannot be converted (Kg → Nos, Box → Piece, unknown).
+     * An empty $from means "same as $to" (old lines without a unit).
+     */
+    public static function convertQty(float $qty, ?string $from, ?string $to): ?float
+    {
+        $from = self::normaliseUnit($from);
+        $to   = self::normaliseUnit($to);
+        if ($from === null || $from === '' || $from === $to) {
+            return round($qty, 3);
+        }
+        $a = self::UNIT_FACTORS[$from] ?? null;
+        $b = self::UNIT_FACTORS[$to] ?? null;
+        if (!$a || !$b || $a[0] !== $b[0]) {
+            return null;
+        }
+        return round($qty * $a[1] / $b[1], 3);
+    }
+
+    /** Units a quantity of $unit can be entered in (itself first). */
+    public static function convertibleUnits(?string $unit): array
+    {
+        $group = self::UNIT_FACTORS[$unit][0] ?? null;
+        if ($group === null) {
+            return $unit ? [$unit] : [];
+        }
+        $out = [$unit];
+        foreach (self::UNIT_FACTORS as $u => [$g]) {
+            if ($g === $group && $u !== $unit) {
+                $out[] = $u;
+            }
+        }
+        return $out;
+    }
 
     /** Flat unit => unit list (validation). */
     public static function unitOptions(): array
@@ -194,6 +251,10 @@ class Product extends ActiveRecord
                 'when' => fn($m) => $m->sale_price !== null && $m->sale_price !== '', 'message' => 'MRP cannot be lower than the unit price.'],
             [['gst_rate'], 'required'],
             [['gst_rate'], 'in', 'range' => self::GST_RATES, 'message' => 'Select a valid GST rate.'],
+            [['min_stock', 'openingStock'], 'filter', 'filter' => fn($v) => $v === '' ? null : $v],
+            [['min_stock', 'openingStock'], 'number', 'min' => 0, 'max' => 999999999],
+            [['min_stock', 'openingStock'], 'validateStockQty'],
+            [['units'], 'validateStockUnit', 'when' => fn($m) => !$m->isNewRecord],
             [['featureList', 'specList'], 'safe'],
             [['featureList'], 'validateFeatures'],
             [['specList'], 'validateSpecs'],
@@ -214,6 +275,51 @@ class Product extends ActiveRecord
         }
         if ($q->exists()) {
             $this->addError($attr, $attr === 'product_code' ? 'Another item already uses this code.' : 'An item with this name already exists.');
+        }
+    }
+
+    /** Count units (Nos, Box …) take whole numbers; measured units up to 3 decimals. */
+    public function validateStockQty(string $attr): void
+    {
+        $v = $this->$attr;
+        if ($v === null || $v === '' || !is_numeric($v)) {
+            return;
+        }
+        if (!self::unitAllowsDecimals($this->units) && floor((float)$v) != (float)$v) {
+            $this->addError($attr, ($this->units ?: 'This unit') . ' is counted in whole numbers.');
+        } elseif (round((float)$v, 3) != (float)$v) {
+            $this->addError($attr, 'Use at most 3 decimals.');
+        }
+    }
+
+    /**
+     * A product that holds stock (or is on undispatched invoices) may change its unit
+     * only to one of the same kind — the stock is then converted (Kg → Gram). Turning
+     * it into a service needs the stock at zero first.
+     */
+    public function validateStockUnit(string $attr): void
+    {
+        $oldUnit = (string)$this->getOldAttribute('units');
+        $oldType = (int)$this->getOldAttribute('item_type');
+        if ($oldType === self::TYPE_SERVICE) {
+            return;
+        }
+        $stock    = (float)$this->getOldAttribute('stock_qty');
+        $reserved = \backend\components\Stock::reserved([(int)$this->id])[(int)$this->id] ?? 0.0;
+        if (abs($stock) < 0.0005 && $reserved <= 0) {
+            return;
+        }
+        $held = \backend\components\Stock::fmtUnit($stock, $oldUnit);
+        if ((int)$this->item_type === self::TYPE_SERVICE) {
+            $this->addError('item_type', 'This product has ' . $held . ' in stock. Set its stock to 0 before making it a service.');
+            return;
+        }
+        $new = self::normaliseUnit($this->units);
+        if ($new !== $oldUnit && self::convertQty(1, $oldUnit, $new) === null) {
+            $same = array_slice(self::convertibleUnits($oldUnit), 1);
+            $this->addError($attr, 'Stock is kept in ' . $oldUnit . ' (' . $held . ' on hand' . ($reserved > 0 ? ', ' . \backend\components\Stock::fmtUnit($reserved, $oldUnit) . ' awaiting dispatch' : '')
+                . '). It can only change to ' . ($same ? 'a unit of the same kind (' . implode(', ', $same) . ')' : 'the same unit')
+                . ', or set the stock to 0 first.');
         }
     }
 
@@ -285,6 +391,9 @@ class Product extends ActiveRecord
             'gst_rate'          => 'GST rate',
             'is_active'         => 'Active',
             'featureList'       => 'Features',
+            'stock_qty'         => 'Stock on hand',
+            'min_stock'         => 'Minimum stock (alert level)',
+            'openingStock'      => 'Opening stock',
             'specList'          => 'Specifications',
         ];
     }
@@ -327,6 +436,22 @@ class Product extends ActiveRecord
         $this->updated_at = $now;
         $this->updated_by = $uid;
         return true;
+    }
+
+    /** Unit changed within its kind (Kg → Gram): convert stock and the alert level, and note it in the history. */
+    public function afterSave($insert, $changedAttributes): void
+    {
+        parent::afterSave($insert, $changedAttributes);
+        if ($insert || !array_key_exists('units', $changedAttributes) || $this->isService()) {
+            return;
+        }
+        $old = (string)$changedAttributes['units'];
+        if ($old === '' || $old === (string)$this->units || self::convertQty(1, $old, $this->units) === null) {
+            return;
+        }
+        // An alert level typed in the same save is taken as already in the new unit.
+        $minTyped = array_key_exists('min_stock', $changedAttributes);
+        \backend\components\Stock::changeUnit($this, $old, (string)$this->units, !$minTyped);
     }
 
     public function getCategory(): ActiveQuery
@@ -425,10 +550,17 @@ class Product extends ActiveRecord
         return sprintf('GD-%04d', $max + 1);
     }
 
-    /** Compact row for pickers (quotation / invoice line items). */
-    public function toPickerArray(): array
+    /**
+     * Compact row for pickers (quotation / invoice line items).
+     * @param float $reserved  quantity on confirmed invoices not yet dispatched
+     */
+    public function toPickerArray(float $reserved = 0.0): array
     {
+        $tracks = \backend\components\Stock::tracks($this);
         return [
+            'stock'     => $tracks ? (float)$this->stock_qty : null,
+            'reserved'  => $tracks ? $reserved : null,
+            'min_stock' => $tracks && $this->min_stock !== null ? (float)$this->min_stock : null,
             'id'       => (int)$this->id,
             'code'     => (string)$this->product_code,
             'name'     => (string)$this->item_name,

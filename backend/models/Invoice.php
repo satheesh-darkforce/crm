@@ -49,6 +49,9 @@ use backend\models\BankDetail;
  * @property string $currency_in_words
  * @property float  $currency_exchange_rate
  * @property int    $invoice_status
+ * @property int    $dispatch_status  1 = goods dispatched (stock reduced), see backend\components\Stock
+ * @property string|null $dispatched_at
+ * @property int|null    $dispatched_by
  * @property int    $payment_status
  * @property int    $payment_type
  * @property string $payment_reference_no

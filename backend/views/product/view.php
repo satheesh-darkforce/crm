@@ -1,7 +1,10 @@
 <?php
 /** @var yii\web\View $this */
 /** @var backend\models\Product $model */
+/** @var float $reserved  on invoices not yet dispatched */
+/** @var backend\models\StockMovement[] $movements  latest stock changes */
 
+use backend\components\Stock;
 use backend\models\Product;
 use common\components\UserAccess;
 use yii\bootstrap5\Html;
@@ -63,6 +66,8 @@ $audit   = function (?string $at, ?int $by) use ($f) {
             <div class="t-sub">Used on <?= $used ?> delivery challan line<?= $used === 1 ? '' : 's' ?></div>
         </div>
     </div>
+
+    <?php if (Stock::tracks($model)) { echo $this->render('_stock_panel', ['model' => $model, 'reserved' => $reserved, 'movements' => $movements]); } ?>
 
     <div class="row g-3">
         <div class="col-lg-8">

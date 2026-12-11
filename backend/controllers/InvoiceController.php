@@ -5,6 +5,7 @@ namespace backend\controllers;
 use backend\assets\InvoiceAsset;
 use backend\components\LineItems;
 use backend\components\SafeUpload;
+use backend\components\Stock;
 use backend\models\BankDetail;
 use backend\models\ClientModel;
 use backend\models\ClientQuotation;
@@ -59,7 +60,7 @@ class InvoiceController extends Controller
         );
         $behaviors['verbs'] = ['class' => VerbFilter::class, 'actions' => array_fill_keys([
             'confirm-proforma', 'discard-proforma', 'convert-to-invoice', 'confirminvoice', 'update-tds',
-            'add-receipt', 'delete-receipt', 'cancel',
+            'add-receipt', 'delete-receipt', 'cancel', 'dispatch', 'undo-dispatch',
         ], ['POST'])];
         return $behaviors;
     }
@@ -802,6 +803,12 @@ class InvoiceController extends Controller
         $invoice = $this->findModel($id);
         $this->ensureNotCancelled($invoice);
 
+        // Lines of a dispatched invoice have already left stock; changing them would break the stock count.
+        if ((int)$invoice->dispatch_status) {
+            Yii::$app->session->setFlash('error', 'This invoice has been dispatched. Undo the dispatch first to edit it.');
+            return $this->redirect(['view', 'id' => $id]);
+        }
+
         // Confirmed tax invoices cannot be edited; drafts (status=-1) can (matches Yii1)
         if ((int)$invoice->invoice_role === Invoice::ROLE_TAX_INVOICE && (int)$invoice->status !== -1) {
             Yii::$app->session->setFlash('error', 'Tax invoices cannot be edited. Record payments via the receipt form.');
@@ -1411,6 +1418,48 @@ class InvoiceController extends Controller
 
         Yii::$app->session->setFlash('success', 'Invoice cancelled.');
         return $this->redirect([$isProforma ? 'proforma' : 'index']);
+    }
+
+    /**
+     * Marks the goods on this invoice as dispatched: only now does their stock go down.
+     * All or nothing — blocked when any product does not have enough stock.
+     */
+    public function actionDispatch(int $id): Response
+    {
+        $invoice = $this->findModel($id);
+        $this->ensureNotCancelled($invoice);
+        if ((int)$invoice->status !== 1) {
+            Yii::$app->session->setFlash('error', 'Confirm the invoice before dispatching it.');
+            return $this->redirect(['view', 'id' => $id]);
+        }
+        if (!Stock::invoiceLines($invoice)) {
+            Yii::$app->session->setFlash('warning', 'This invoice has no catalogue products to dispatch.');
+            return $this->redirect(['view', 'id' => $id]);
+        }
+        $errors = Stock::dispatch($invoice);
+        if ($errors) {
+            Yii::$app->session->setFlash('error', implode(' ', $errors));
+        } else {
+            Yii::$app->session->setFlash('success', 'Marked as dispatched. Stock has been reduced.');
+        }
+        return $this->redirect(['view', 'id' => $id]);
+    }
+
+    /** Undoes a dispatch (goods returned / marked by mistake): the stock taken out is put back. */
+    public function actionUndoDispatch(int $id): Response
+    {
+        $invoice = $this->findModel($id);
+        if (!(int)$invoice->dispatch_status) {
+            return $this->redirect(['view', 'id' => $id]);
+        }
+        $reason = trim(mb_substr((string)(is_scalar(Yii::$app->request->post('reason')) ? Yii::$app->request->post('reason') : ''), 0, 200));
+        if ($reason === '') {
+            Yii::$app->session->setFlash('error', 'Give a reason for undoing the dispatch.');
+            return $this->redirect(['view', 'id' => $id]);
+        }
+        Stock::undoDispatch($invoice, $reason);
+        Yii::$app->session->setFlash('success', 'Dispatch undone. The stock has been put back.');
+        return $this->redirect(['view', 'id' => $id]);
     }
 
     public function actionMonthlyReport(): string

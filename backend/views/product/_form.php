@@ -110,6 +110,36 @@ $specs    = $model->specList ?: [['name' => '', 'value' => '']];
             </div>
         </section>
 
+        <section class="p-section" id="stock-section"<?= $model->isService() ? ' hidden' : '' ?>
+                 data-orig-unit="<?= Html::encode($model->isNewRecord ? '' : (string)$model->getOldAttribute('units')) ?>"
+                 data-stock="<?= $model->isNewRecord ? 0 : \backend\components\Stock::fmt($model->stock_qty) ?>"
+                 data-unit-factors="<?= Html::encode(\yii\helpers\Json::encode(Product::UNIT_FACTORS)) ?>">
+            <h2>Stock</h2>
+            <div id="stock-unit-note" class="alert small py-2 d-none" aria-live="polite"></div>
+            <?php $unitLbl = $model->units ? Html::encode($model->units) : 'units'; ?>
+            <div class="row g-2">
+                <?php if ($model->isNewRecord): ?>
+                    <div class="col-md-6">
+                        <?= $form->field($model, 'openingStock', ['inputTemplate' => '<div class="input-group input-group-sm">{input}<span class="input-group-text p-stock-unit">' . $unitLbl . '</span></div>'])
+                            ->textInput(['class' => 'form-control form-control-sm num', 'inputmode' => 'decimal', 'placeholder' => '0'])
+                            ->hint('Quantity you have now. Saved in the stock history as opening stock.') ?>
+                    </div>
+                <?php else: ?>
+                    <div class="col-md-6">
+                        <label class="form-label">Stock on hand</label>
+                        <div class="form-control form-control-sm bg-light"><?= \backend\components\Stock::fmt($model->stock_qty) ?> <?= $unitLbl ?></div>
+                        <div class="form-text">Change it with <b>Update stock</b> on the product page, so every change is kept in the history.</div>
+                    </div>
+                <?php endif; ?>
+                <div class="col-md-6">
+                    <?= $form->field($model, 'min_stock', ['inputTemplate' => '<div class="input-group input-group-sm">{input}<span class="input-group-text p-stock-unit">' . $unitLbl . '</span></div>'])
+                        ->textInput(['class' => 'form-control form-control-sm num', 'inputmode' => 'decimal', 'placeholder' => 'Optional'])
+                        ->hint('In the product\'s unit. When stock falls to this level you get a "please update stock" alert. Leave empty for no alert.' . (Product::unitAllowsDecimals($model->units) ? '' : ' Whole numbers only.')) ?>
+                </div>
+            </div>
+        </section>
+        <?php $this->registerJs("$('#product-item_type').on('change', function () { $('#stock-section').prop('hidden', this.value === '" . Product::TYPE_SERVICE . "'); });"); ?>
+
         <section class="p-section">
             <h2>Features</h2>
             <div data-repeat data-max="20">

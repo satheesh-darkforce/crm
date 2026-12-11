@@ -5,6 +5,7 @@
 /** @var array $counts */
 /** @var array $filters */
 
+use backend\components\Stock;
 use backend\models\Product;
 use common\components\UserAccess;
 use yii\bootstrap5\Html;
@@ -40,6 +41,14 @@ $actions = ($can['categories'] ? Html::a('<i class="fas fa-tags me-1"></i>Catego
         ],
     ]) ?>
 
+    <?php if (($low = Stock::lowStockCount()) > 0): ?>
+        <div class="alert alert-warning d-flex align-items-center gap-2 py-2">
+            <i class="fas fa-triangle-exclamation"></i>
+            <div class="flex-grow-1"><b><?= number_format($low) ?> product<?= $low == 1 ? ' is' : 's are' ?> at or below minimum stock.</b> Please update stock.</div>
+            <?php if (UserAccess::checkAccess('product/stock')): ?><?= Html::a('View low stock', ['stock', 'show' => 'low'], ['class' => 'btn btn-sm btn-warning']) ?><?php endif; ?>
+        </div>
+    <?php endif; ?>
+
     <?php if ($counts && !$searching): ?>
     <div class="ui-tiles">
         <div class="ui-tile is-accent"><div class="t-label">In catalogue</div><div class="t-value num"><?= number_format($counts['total'] ?? 0) ?></div><div class="t-sub"><?= number_format($counts['active'] ?? 0) ?> active</div></div>
@@ -62,13 +71,14 @@ $actions = ($can['categories'] ? Html::a('<i class="fas fa-tags me-1"></i>Catego
                     <th>HSN / SAC</th>
                     <th class="text-end"><?= $sort->link('sale_price') ?></th>
                     <th class="text-end">GST</th>
+                    <th class="text-end">Stock</th>
                     <th>Status</th>
                     <th class="text-end" style="width:56px"><span class="visually-hidden">Actions</span></th>
                 </tr>
                 </thead>
                 <tbody>
                 <?php if (!$rows): ?>
-                    <tr class="ui-empty-row"><td colspan="9" class="ui-empty-cell">
+                    <tr class="ui-empty-row"><td colspan="10" class="ui-empty-cell">
                         <?= $this->render('@backend/views/_ui/_empty', $searching
                             ? ['icon' => 'search', 'title' => 'No items match your search', 'action' => Html::a('Clear search', ['index'], ['class' => 'btn btn-outline-secondary btn-sm'])]
                             : ['icon' => 'box', 'title' => 'No products yet', 'text' => 'Add the products and services you quote, such as artificial grass per sq.ft or installation work.', 'action' => $addBtn ?: null]) ?>
@@ -104,6 +114,11 @@ $actions = ($can['categories'] ? Html::a('<i class="fas fa-tags me-1"></i>Catego
                             </span>
                         </td>
                         <td class="text-end num" data-label="GST"><?= $p->gst_rate !== null ? (float)$p->gst_rate . '%' : '—' ?></td>
+                        <td class="text-end num" data-label="Stock">
+                            <?php if (Stock::tracks($p)): [$st, $stLabel, $stTone] = Stock::state($p); ?>
+                                <span class="cell-stack"><?= Stock::fmt($p->stock_qty) ?><?php if ($st !== 'ok'): ?> <span class="ui-pill tone-<?= $stTone ?>"><?= $stLabel ?></span><?php endif; ?></span>
+                            <?php else: ?><span class="text-muted">—</span><?php endif; ?>
+                        </td>
                         <td data-label="Status"><span class="ui-pill <?= (int)$p->is_active ? 'tone-success' : '' ?>"><?= (int)$p->is_active ? 'Active' : 'Inactive' ?></span></td>
                         <td class="cell-actions text-end">
                             <div class="dropdown">
