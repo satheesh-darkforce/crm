@@ -182,7 +182,9 @@ $downloadId = (int)($q['download_id'] ?? 0);
                                         <li><hr class="dropdown-divider"></li>
                                         <li><?= Html::a('<i class="fas fa-ban fa-fw me-1"></i>Cancel invoice', ['cancel', 'id' => $inv->id], ['class' => 'dropdown-item text-danger', 'encode' => false,
                                             'data' => ['method' => 'post', 'confirm' => 'Cancel ' . $no . ' for ' . $client . '?'
-                                                . ((float)$inv->paid_amount > 0 ? ' Payments of ' . $money($inv->paid_amount) . ' are recorded on it.' : '') . ' This cannot be undone.']]) ?></li>
+                                                . ((float)$inv->paid_amount > 0 ? ' Payments of ' . $money($inv->paid_amount) . ' are recorded on it.' : '')
+                                                . ((int)$inv->dispatch_status === 1 && $inv->dispatched_at ? ' Its goods were dispatched; if they came back, use Undo dispatch on the invoice to put them back into stock.' : '')
+                                                . ' This cannot be undone.']]) ?></li>
                                     <?php endif; ?>
                                 </ul>
                             </div>

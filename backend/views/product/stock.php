@@ -35,10 +35,9 @@ $tab = fn(string $key, string $label, int $n, string $tone = '') => Html::a(
     ]) ?>
 
     <?php if (($counts['low'] ?? 0) > 0): ?>
-        <div class="alert alert-warning d-flex align-items-center gap-2 py-2">
-            <i class="fas fa-triangle-exclamation"></i>
-            <div class="flex-grow-1"><b><?= number_format($counts['low']) ?> product<?= $counts['low'] == 1 ? ' is' : 's are' ?> at or below minimum stock.</b> Please update stock.</div>
-            <?php if ($show !== 'low'): ?><?= Html::a('Show them', ['stock', 'show' => 'low'], ['class' => 'btn btn-sm btn-warning']) ?><?php endif; ?>
+        <div class="alert alert-warning d-flex flex-wrap align-items-center gap-2 py-2">
+            <div class="flex-grow-1" style="min-width:12rem"><i class="fas fa-triangle-exclamation me-1"></i><b><?= number_format($counts['low']) ?> product<?= $counts['low'] == 1 ? ' is' : 's are' ?> at or below minimum stock.</b> Please update stock.</div>
+            <?php if ($show !== 'low'): ?><?= Html::a('Show them', ['stock', 'show' => 'low'], ['class' => 'btn btn-sm btn-warning text-nowrap']) ?><?php endif; ?>
         </div>
     <?php endif; ?>
 
@@ -50,7 +49,7 @@ $tab = fn(string $key, string $label, int $n, string $tone = '') => Html::a(
 
     <div class="card border-0 shadow-sm">
         <div class="table-responsive">
-            <table class="table list-table ui-table stack mb-0">
+            <table class="table list-table ui-table stack acts-bottom mb-0">
                 <thead class="table-light">
                 <tr>
                     <th style="width:40px">#</th>
@@ -81,10 +80,10 @@ $tab = fn(string $key, string $label, int $n, string $tone = '') => Html::a(
                             <?= Html::a(Html::encode($p->item_name), ['view', 'id' => $p->id], ['class' => 'p-title text-decoration-none']) ?>
                             <div class="p-sub"><?= Html::encode(implode(' · ', array_filter([$p->product_code, $p->category->name ?? null]))) ?></div>
                         </td>
-                        <td class="text-end num fw-semibold" data-label="On hand"><?= Stock::fmt($p->stock_qty) ?> <span class="text-muted fw-normal small"><?= $unit ?></span></td>
-                        <td class="text-end num" data-label="Awaiting dispatch"><?= $res ? Stock::fmtUnit($res, $p->units) : '—' ?></td>
-                        <td class="text-end num <?= $avail <= 0 ? 'text-danger fw-semibold' : '' ?>" data-label="Available"><?= Stock::fmtUnit($avail, $p->units) ?></td>
-                        <td class="text-end num" data-label="Minimum"><?= $p->min_stock !== null ? Stock::fmtUnit($p->min_stock, $p->units) : '<span class="text-muted">—</span>' ?></td>
+                        <td class="text-end num fw-semibold" data-label="On hand"><span class="stock-qty"><?= Stock::fmt($p->stock_qty) ?><span class="u"><?= $unit ?></span></span></td>
+                        <td class="text-end num" data-label="Awaiting dispatch"><?php if ($res): ?><span class="stock-qty"><?= Stock::fmt($res) ?><span class="u"><?= $unit ?></span></span><?php else: ?>—<?php endif; ?></td>
+                        <td class="text-end num <?= $avail <= 0 ? 'text-danger fw-semibold' : '' ?>" data-label="Available"><span class="stock-qty"><?= Stock::fmt($avail) ?><span class="u"><?= $unit ?></span></span></td>
+                        <td class="text-end num" data-label="Minimum"><?php if ($p->min_stock !== null): ?><span class="stock-qty"><?= Stock::fmt($p->min_stock) ?><span class="u"><?= $unit ?></span></span><?php else: ?><span class="text-muted">—</span><?php endif; ?></td>
                         <td data-label="Status"><span class="ui-pill tone-<?= $tone ?>"><?= $label ?></span></td>
                         <td class="cell-actions text-end text-nowrap">
                             <?php if ($canAdjust): ?>

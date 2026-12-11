@@ -49,17 +49,15 @@ $name  = $user ? ($user->first_name ?? '') ?: $user->username : '';
             ->where('d.invoice_id = i.id AND d.status = 1')])
         ->count() : 0; ?>
     <?php if ($lowStock): ?>
-        <div class="alert alert-warning d-flex align-items-center gap-2 py-2 mb-3">
-            <i class="fas fa-boxes-stacked"></i>
-            <div class="flex-grow-1"><b><?= $lowStock ?> product<?= $lowStock === 1 ? ' is' : 's are' ?> at or below minimum stock.</b> Please update stock.</div>
-            <?= Html::a('View low stock', ['/product/stock', 'show' => 'low'], ['class' => 'btn btn-sm btn-warning']) ?>
+        <div class="alert alert-warning d-flex flex-wrap align-items-center gap-2 py-2 mb-3">
+            <div class="flex-grow-1" style="min-width:12rem"><i class="fas fa-boxes-stacked me-1"></i><b><?= $lowStock ?> product<?= $lowStock === 1 ? ' is' : 's are' ?> at or below minimum stock.</b> Please update stock.</div>
+            <?= Html::a('View low stock', ['/product/stock', 'show' => 'low'], ['class' => 'btn btn-sm btn-warning text-nowrap']) ?>
         </div>
     <?php endif; ?>
     <?php if ($toDispatch): ?>
-        <div class="alert alert-info d-flex align-items-center gap-2 py-2 mb-3">
-            <i class="fas fa-truck"></i>
-            <div class="flex-grow-1"><b><?= $toDispatch ?> invoice<?= $toDispatch === 1 ? ' has' : 's have' ?> goods waiting to be dispatched.</b> Open the invoice and mark it dispatched when the goods leave — stock goes down then.</div>
-            <?= Html::a('Invoices', ['/invoice/index'], ['class' => 'btn btn-sm btn-outline-primary']) ?>
+        <div class="alert alert-info d-flex flex-wrap align-items-center gap-2 py-2 mb-3">
+            <div class="flex-grow-1" style="min-width:12rem"><i class="fas fa-truck me-1"></i><b><?= $toDispatch ?> invoice<?= $toDispatch === 1 ? ' has' : 's have' ?> goods waiting to be dispatched.</b> Open the invoice and mark it dispatched when the goods leave — stock goes down then.</div>
+            <?= Html::a('Invoices', ['/invoice/index'], ['class' => 'btn btn-sm btn-outline-primary text-nowrap']) ?>
         </div>
     <?php endif; ?>
 

@@ -11,7 +11,14 @@
 }
 .ui-page .p-name { display: flex; gap: .65rem; align-items: center; min-width: 0; }
 .ui-page .p-name .p-title { font-weight: 600; color: var(--app-text-strong); }
-.ui-page .p-name .p-sub { font-size: .76rem; color: var(--app-text-muted); }
+.ui-page .p-name .p-sub, .ui-page .p-sub { font-size: .76rem; font-weight: 400; color: var(--app-text-muted); }
+/* Stock (product/stock, stock-history, stock card) */
+.ui-page .stock-qty { white-space: nowrap; }
+.ui-page .stock-pill { display: block; margin-top: .2rem; }
+@media (max-width: 767.98px) { .ui-page .ui-table.stack .stock-pill { display: inline-block; margin: 0 0 0 .4rem; } }
+.ui-page .stock-qty .u { font-size: .76rem; font-weight: 400; color: var(--app-text-muted); margin-left: .15rem; }
+.ui-page .stock-card-head { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.ui-page .stock-card-head .acts { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-left: auto; }
 .ui-page tr.is-inactive .p-title { color: var(--app-text-muted); }
 .ui-page .p-was { text-decoration: line-through; color: var(--app-text-muted); font-size: .76rem; margin-left: .3rem; }
 .ui-page .p-off { color: var(--app-accent); font-size: .74rem; font-weight: 600; margin-left: .3rem; }
@@ -56,3 +63,13 @@
 .ui-page .p-gallery-thumbs a.active { border-color: var(--bs-primary, #0f7a2e); box-shadow: 0 0 0 1px var(--bs-primary, #0f7a2e); }
 .ui-page .p-gallery-thumbs img { width: 100%; height: 100%; object-fit: contain; }
 .ui-page .p-gallery-item figcaption .text-truncate { min-width: 0; flex: 1; }
+
+/* Stock history reference: invoice number on its own line, note below. */
+.ui-page .stock-ref .ref-no { display: block; white-space: nowrap; }
+.ui-page .stock-ref .ref-note { display: block; font-size: .8rem; color: var(--app-text-muted); }
+@media (max-width: 767.98px) {
+    .ui-page .ui-table.stack .stock-ref { text-align: right; max-width: 65%; }
+    /* Two action buttons do not fit beside the title: put them at the foot of the card. */
+    #main-content .ui-page .ui-table.stack.acts-bottom tbody td.cell-title { padding-right: 0 !important; }
+    #main-content .ui-page .ui-table.stack.acts-bottom tbody td.cell-actions { position: static; display: flex; justify-content: flex-end; gap: .4rem; padding: .55rem 0 0 !important; border-top: 1px solid var(--app-border-soft) !important; }
+}

@@ -75,11 +75,12 @@ use yii\helpers\Url;
         $('#sm-note').prop('required', m !== 'in');
         if (q !== null && !isNaN(q)) { after = m === 'in' ? now + q : (m === 'out' ? now - q : q); }
         var $p = $f.find('[data-stock-preview]'), u = $('<i>').text(unit).html();
-        if (after === null) { $p.text(''); return; }
+        if (after === null) { $p.text(''); $f.find('[type=submit]').prop('disabled', false); return; }
         var whole = counts.indexOf(unit) !== -1 && Math.abs(q - Math.round(q)) > 0.0005;
         $p.html((entered !== unit ? '= <b>' + fmt(q) + ' ' + u + '</b> · ' : '') + 'Stock after saving: <b>' + fmt(after) + ' ' + u + '</b>' +
             (whole ? '<br>' + u + ' is counted in whole numbers.' : (after < 0 ? '<br>Not enough stock to remove that much.' : '')))
           .toggleClass('text-danger', after < 0 || whole);
+        $f.find('[type=submit]').prop('disabled', after < 0 || whole);
     }
     $(document).on('click', '[data-stock-product]', function (e) {
         e.preventDefault();

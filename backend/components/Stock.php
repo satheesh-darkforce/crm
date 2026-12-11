@@ -119,7 +119,7 @@ class Stock
     public static function state(Product $p): array
     {
         if (!self::tracks($p)) {
-            return ['none', 'Service', 'secondary'];
+            return ['none', 'Service', 'neutral'];
         }
         $qty = (float)$p->stock_qty;
         if ($qty <= 0) {

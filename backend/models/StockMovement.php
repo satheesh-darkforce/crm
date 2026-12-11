@@ -42,12 +42,12 @@ class StockMovement extends ActiveRecord
     public static function typeInfo(): array
     {
         return [
-            self::TYPE_OPENING    => ['Opening stock', 'info'],
+            self::TYPE_OPENING    => ['Opening stock', 'accent'],
             self::TYPE_IN         => ['Stock in', 'success'],
             self::TYPE_DISPATCH   => ['Dispatched', 'danger'],
             self::TYPE_UNDISPATCH => ['Dispatch undone', 'warning'],
-            self::TYPE_ADJUST     => ['Adjustment', 'secondary'],
-            self::TYPE_UNIT       => ['Unit changed', 'info'],
+            self::TYPE_ADJUST     => ['Adjustment', 'neutral'],
+            self::TYPE_UNIT       => ['Unit changed', 'accent'],
         ];
     }
 
@@ -63,7 +63,7 @@ class StockMovement extends ActiveRecord
 
     public function getTypeTone(): string
     {
-        return self::typeInfo()[(int)$this->movement_type][1] ?? 'secondary';
+        return self::typeInfo()[(int)$this->movement_type][1] ?? 'neutral';
     }
 
     public function getProduct(): ActiveQuery

@@ -229,10 +229,11 @@ class ProductController extends Controller
         $show = in_array($req->get('show'), ['low', 'out'], true) ? $req->get('show') : 'all';
 
         $base = Product::find()->alias('p')->where(['p.status' => 1])->andWhere(['!=', 'p.item_type', Product::TYPE_SERVICE]);
-        $query = (clone $base)->with('category');
+        // The search narrows the tab counts too, so they match the rows shown.
         if ($q !== '') {
-            $query->andWhere(['or', ['like', 'p.item_name', $q], ['like', 'p.product_code', $q]]);
+            $base->andWhere(['or', ['like', 'p.item_name', $q], ['like', 'p.product_code', $q]]);
         }
+        $query = (clone $base)->with('category');
         if ($show === 'low') {
             $query->andWhere(['not', ['p.min_stock' => null]])->andWhere('p.stock_qty <= p.min_stock');
         } elseif ($show === 'out') {

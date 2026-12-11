@@ -42,10 +42,9 @@ $actions = ($can['categories'] ? Html::a('<i class="fas fa-tags me-1"></i>Catego
     ]) ?>
 
     <?php if (($low = Stock::lowStockCount()) > 0): ?>
-        <div class="alert alert-warning d-flex align-items-center gap-2 py-2">
-            <i class="fas fa-triangle-exclamation"></i>
-            <div class="flex-grow-1"><b><?= number_format($low) ?> product<?= $low == 1 ? ' is' : 's are' ?> at or below minimum stock.</b> Please update stock.</div>
-            <?php if (UserAccess::checkAccess('product/stock')): ?><?= Html::a('View low stock', ['stock', 'show' => 'low'], ['class' => 'btn btn-sm btn-warning']) ?><?php endif; ?>
+        <div class="alert alert-warning d-flex flex-wrap align-items-center gap-2 py-2">
+            <div class="flex-grow-1" style="min-width:12rem"><i class="fas fa-triangle-exclamation me-1"></i><b><?= number_format($low) ?> product<?= $low == 1 ? ' is' : 's are' ?> at or below minimum stock.</b> Please update stock.</div>
+            <?php if (UserAccess::checkAccess('product/stock')): ?><?= Html::a('View low stock', ['stock', 'show' => 'low'], ['class' => 'btn btn-sm btn-warning text-nowrap']) ?><?php endif; ?>
         </div>
     <?php endif; ?>
 
@@ -116,7 +115,7 @@ $actions = ($can['categories'] ? Html::a('<i class="fas fa-tags me-1"></i>Catego
                         <td class="text-end num" data-label="GST"><?= $p->gst_rate !== null ? (float)$p->gst_rate . '%' : '—' ?></td>
                         <td class="text-end num" data-label="Stock">
                             <?php if (Stock::tracks($p)): [$st, $stLabel, $stTone] = Stock::state($p); ?>
-                                <span class="cell-stack"><?= Stock::fmt($p->stock_qty) ?><?php if ($st !== 'ok'): ?> <span class="ui-pill tone-<?= $stTone ?>"><?= $stLabel ?></span><?php endif; ?></span>
+                                <span class="d-inline-block"><span class="stock-qty"><?= Stock::fmt($p->stock_qty) ?><span class="u"><?= Html::encode($p->units) ?></span></span><?php if ($st !== 'ok'): ?><span class="stock-pill"><span class="ui-pill tone-<?= $stTone ?>"><?= $stLabel ?></span></span><?php endif; ?></span>
                             <?php else: ?><span class="text-muted">—</span><?php endif; ?>
                         </td>
                         <td data-label="Status"><span class="ui-pill <?= (int)$p->is_active ? 'tone-success' : '' ?>"><?= (int)$p->is_active ? 'Active' : 'Inactive' ?></span></td>

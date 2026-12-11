@@ -24,26 +24,27 @@ $btnData   = ['stock-product' => $model->id, 'stock-name' => $model->item_name, 
               'stock-qty' => Stock::fmt($onHand), 'stock-decimals' => Product::unitAllowsDecimals($model->units) ? '1' : '0'];
 ?>
 <?php if ($state === 'out' || $state === 'low'): ?>
-    <div class="alert alert-<?= $state === 'out' ? 'danger' : 'warning' ?> d-flex align-items-center gap-2 py-2">
-        <i class="fas fa-triangle-exclamation"></i>
-        <div class="flex-grow-1">
+    <div class="alert alert-<?= $state === 'out' ? 'danger' : 'warning' ?> d-flex flex-wrap align-items-center gap-2 py-2">
+        <div class="flex-grow-1" style="min-width:12rem"><i class="fas fa-triangle-exclamation me-1"></i>
             <b><?= $state === 'out' ? 'Out of stock.' : 'Low stock.' ?></b>
             <?= $state === 'out' ? 'This product cannot be dispatched until stock is added.'
                 : 'Only ' . Stock::fmt($onHand) . ' ' . $unit . ' left (minimum ' . Stock::fmt($model->min_stock) . ' ' . $unit . '). Please update stock.' ?>
         </div>
-        <?php if ($canAdjust): ?><?= Html::a('Update stock', '#', ['class' => 'btn btn-sm btn-' . ($state === 'out' ? 'danger' : 'warning'), 'data' => $btnData]) ?><?php endif; ?>
+        <?php if ($canAdjust): ?><?= Html::a('Update stock', '#', ['class' => 'btn btn-sm text-nowrap btn-' . ($state === 'out' ? 'danger' : 'warning'), 'data' => $btnData]) ?><?php endif; ?>
     </div>
 <?php endif; ?>
 
 <div class="card border-0 shadow-sm mb-3">
-    <div class="card-header ui-section d-flex align-items-center gap-2">
-        <span class="flex-grow-1">Stock <span class="ui-pill tone-<?= $tone ?> ms-1"><?= $stateLabel ?></span></span>
+    <div class="card-header ui-section stock-card-head">
+        <span>Stock <span class="ui-pill tone-<?= $tone ?> ms-1"><?= $stateLabel ?></span></span>
+        <span class="acts">
         <?php if (UserAccess::checkAccess('product/stock')): ?>
-            <?= Html::a('Full history', ['stock-history', 'product_id' => $model->id], ['class' => 'btn btn-link btn-sm p-0 me-2']) ?>
+            <?= Html::a('<i class="fas fa-clock-rotate-left me-1"></i>Full history', ['stock-history', 'product_id' => $model->id], ['class' => 'btn btn-outline-secondary btn-sm', 'encode' => false]) ?>
         <?php endif; ?>
         <?php if ($canAdjust): ?>
             <?= Html::a('<i class="fas fa-boxes-stacked me-1"></i>Update stock', '#', ['class' => 'btn btn-primary btn-sm', 'encode' => false, 'data' => $btnData]) ?>
         <?php endif; ?>
+        </span>
     </div>
     <div class="card-body pb-2">
         <div class="row g-2 text-center mb-2">
@@ -53,31 +54,36 @@ $btnData   = ['stock-product' => $model->id, 'stock-name' => $model->item_name, 
             <div class="col-6 col-md-3"><div class="small text-muted">Minimum (alert)</div><div class="fs-5 fw-bold num"><?= $model->min_stock !== null ? Stock::fmt($model->min_stock) . ' <small class="text-muted fw-normal">' . $unit . '</small>' : '<span class="text-muted fw-normal fs-6">Not set</span>' ?></div></div>
         </div>
     </div>
-    <?php if ($movements): ?>
+    <?php if (!$movements): ?>
+        <div class="card-body pt-0"><p class="text-muted small mb-0">No stock changes yet. Use <b>Update stock</b> to enter what you have.</p></div>
+    <?php endif; ?>
+</div>
+
+<?php if ($movements): ?>
+<div class="card border-0 shadow-sm mb-3">
+    <div class="card-header ui-section">Recent stock changes</div>
         <div class="table-responsive">
-            <table class="table table-sm mb-0 align-middle small">
+            <table class="table list-table ui-table stack mb-0">
                 <thead class="table-light"><tr><th>Date</th><th>Type</th><th class="text-end">Change</th><th class="text-end">Balance</th><th>Reference / note</th><th>By</th></tr></thead>
                 <tbody>
                 <?php foreach ($movements as $m): $chg = (float)$m->qty_change; ?>
                     <tr>
-                        <td class="text-nowrap"><?= date('d M Y, h:i A', strtotime($m->created_at)) ?></td>
-                        <td><span class="ui-pill tone-<?= $m->getTypeTone() ?>"><?= Html::encode($m->getTypeLabel()) ?></span></td>
-                        <td class="text-end num fw-semibold <?= $chg < 0 ? 'text-danger' : 'text-success' ?>"><?= ($chg > 0 ? '+' : '') . Stock::fmt($chg) ?></td>
-                        <td class="text-end num text-nowrap"><?= Stock::fmt($m->balance_after) ?> <span class="text-muted"><?= $unit ?></span></td>
-                        <td>
+                        <td class="text-nowrap" data-label="Date"><span class="stock-qty"><?= date('d M Y', strtotime($m->created_at)) ?> <span class="p-sub"><?= date('h:i A', strtotime($m->created_at)) ?></span></span></td>
+                        <td data-label="Type"><span class="ui-pill tone-<?= $m->getTypeTone() ?>"><?= Html::encode($m->getTypeLabel()) ?></span></td>
+                        <td class="text-end num fw-semibold <?= $chg < 0 ? 'text-danger' : ($chg > 0 ? 'text-success' : 'text-muted') ?>" data-label="Change"><span class="stock-qty"><?= $chg ? ($chg > 0 ? '+' : '') . Stock::fmt($chg) : '—' ?><?php if ($chg): ?><span class="u"><?= $unit ?></span><?php endif; ?></span></td>
+                        <td class="text-end num" data-label="Balance"><span class="stock-qty"><?= Stock::fmt($m->balance_after) ?><span class="u"><?= $unit ?></span></span></td>
+                        <td data-label="Reference"><div class="stock-ref">
                             <?php if ($m->ref_type === 'invoice' && $m->ref_id): ?>
-                                <?= Html::a(Html::encode($m->ref_no ?: 'Invoice'), ['/invoice/view', 'id' => $m->ref_id], ['target' => '_blank']) ?><?= $m->note ? '<br>' : '' ?>
+                                <?= Html::a(Html::encode($m->ref_no ?: 'Invoice'), ['/invoice/view', 'id' => $m->ref_id], ['target' => '_blank', 'class' => 'ref-no']) ?>
                             <?php endif; ?>
-                            <span class="text-muted"><?= Html::encode($m->note ?? '') ?></span>
-                        </td>
-                        <td class="text-nowrap"><?= Html::encode($users[(int)$m->created_by] ?? '—') ?></td>
+                            <?php if ($m->note): ?><span class="ref-note"><?= Html::encode($m->note) ?></span><?php endif; ?>
+                        </div></td>
+                        <td class="text-nowrap" data-label="By"><?= Html::encode($users[(int)$m->created_by] ?? '—') ?></td>
                     </tr>
                 <?php endforeach; ?>
                 </tbody>
             </table>
         </div>
-    <?php else: ?>
-        <div class="card-body pt-0"><p class="text-muted small mb-0">No stock changes yet. Use <b>Update stock</b> to enter what you have.</p></div>
-    <?php endif; ?>
 </div>
+<?php endif; ?>
 <?php if ($canAdjust) { echo $this->render('_stock_modal', ['back' => 'view']); } ?>

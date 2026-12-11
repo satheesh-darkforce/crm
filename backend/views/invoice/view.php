@@ -156,24 +156,28 @@ if ($stockLines || $isDispatched):
         <?php endif; ?>
         <?php if ($stockLines): ?>
         <table class="table table-sm mb-0 small align-middle">
-            <thead class="table-light"><tr><th>Product</th><th class="text-end"><?= $isDispatched ? 'Dispatched' : 'To dispatch' ?></th><th class="text-end">In stock now</th><th>Status</th></tr></thead>
+            <thead class="table-light"><tr><th class="ps-3">Product</th><th class="text-end text-nowrap"><?= $isDispatched ? 'Dispatched' : ($isCancelled ? 'Invoiced' : 'To dispatch') ?></th><th class="text-end text-nowrap pe-3 pe-sm-2">In stock now</th><th class="ps-3 pe-3 d-none d-sm-table-cell">Status</th></tr></thead>
             <tbody>
             <?php foreach ($stockLines as $l): $p = $l['product']; $have = (float) $p->stock_qty;
                 $unitNote = ($l['entered'] ? '<div class="text-muted">invoiced as ' . Html::encode(implode(' + ', $l['entered'])) . '</div>' : '')
                     . ($l['bad'] ? '<div class="text-danger">+ ' . Html::encode(implode(', ', $l['bad'])) . ' — unit cannot be converted to ' . Html::encode($p->units) . '</div>' : '');
                 $wholeBad = !\backend\models\Product::unitAllowsDecimals($p->units) && abs($l['qty'] - round($l['qty'])) > 0.0005; ?>
+                <?php
+                if ($isDispatched) { $st = ['text-success', 'check-circle', 'Dispatched']; }
+                elseif ($isCancelled) { $st = ['text-muted', 'dash-circle', 'Not needed — invoice cancelled']; }
+                elseif ($l['bad']) { $st = ['text-danger fw-semibold', 'x-circle', 'Fix the unit on the invoice']; }
+                elseif ($wholeBad) { $st = ['text-danger fw-semibold', 'x-circle', $p->units . ' must be a whole number']; }
+                elseif ($l['qty'] > $have + 0.0005) { $st = ['text-danger fw-semibold', 'x-circle', 'Short by ' . $fmtQ($l['qty'] - $have) . ' ' . $p->units]; }
+                elseif ($p->min_stock !== null && $have - $l['qty'] <= (float) $p->min_stock) { $st = ['text-warning', 'exclamation-triangle', 'Available — falls below minimum after dispatch']; }
+                else { $st = ['text-success', 'check-circle', 'Available']; }
+                $stHtml = '<span class="' . $st[0] . '"><i class="bi bi-' . $st[1] . '"></i> ' . Html::encode($st[2]) . '</span>';
+                ?>
                 <tr>
-                    <td><?= \common\components\UserAccess::checkAccess('product/view') ? Html::a(Html::encode($p->item_name), ['/product/view', 'id' => $p->id], ['target' => '_blank']) : Html::encode($p->item_name) ?></td>
-                    <td class="text-end"><?= $fmtQ($l['qty']) ?> <?= Html::encode($p->units) ?><?= $unitNote ?></td>
-                    <td class="text-end"><?= $fmtQ($have) ?> <?= Html::encode($p->units) ?></td>
-                    <td>
-                        <?php if ($isDispatched): ?><span class="text-success"><i class="bi bi-check-circle"></i> Dispatched</span>
-                        <?php elseif ($l['bad']): ?><span class="text-danger fw-semibold"><i class="bi bi-x-circle"></i> Fix the unit on the invoice</span>
-                        <?php elseif ($wholeBad): ?><span class="text-danger fw-semibold"><i class="bi bi-x-circle"></i> <?= Html::encode($p->units) ?> must be a whole number</span>
-                        <?php elseif ($l['qty'] > $have + 0.0005): ?><span class="text-danger fw-semibold"><i class="bi bi-x-circle"></i> Short by <?= $fmtQ($l['qty'] - $have) ?> <?= Html::encode($p->units) ?></span>
-                        <?php elseif ($p->min_stock !== null && $have - $l['qty'] <= (float) $p->min_stock): ?><span class="text-warning"><i class="bi bi-exclamation-triangle"></i> Available — falls below minimum after dispatch</span>
-                        <?php else: ?><span class="text-success"><i class="bi bi-check-circle"></i> Available</span><?php endif; ?>
-                    </td>
+                    <td class="ps-3"><?= \common\components\UserAccess::checkAccess('product/view') ? Html::a(Html::encode($p->item_name), ['/product/view', 'id' => $p->id], ['target' => '_blank']) : Html::encode($p->item_name) ?>
+                        <div class="d-sm-none mt-1"><?= $stHtml ?></div></td>
+                    <td class="text-end text-nowrap"><?= $fmtQ($l['qty']) ?> <?= Html::encode($p->units) ?><?= $unitNote ?></td>
+                    <td class="text-end text-nowrap pe-3 pe-sm-2"><?= $fmtQ($have) ?> <?= Html::encode($p->units) ?></td>
+                    <td class="ps-3 pe-3 d-none d-sm-table-cell"><?= $stHtml ?></td>
                 </tr>
             <?php endforeach; ?>
             </tbody>

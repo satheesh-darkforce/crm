@@ -55,19 +55,19 @@ $product    = $filters['product_id'] ? ($products[$filters['product_id']] ?? nul
                     $chg  = (float)$m->qty_change;
                     $unit = Html::encode($m->product->units ?? ''); ?>
                     <tr>
-                        <td class="text-nowrap" data-label="Date"><?= date('d M Y', strtotime($m->created_at)) ?><div class="p-sub"><?= date('h:i A', strtotime($m->created_at)) ?></div></td>
+                        <td class="text-nowrap" data-label="Date"><span class="stock-qty"><?= date('d M Y', strtotime($m->created_at)) ?> <span class="p-sub"><?= date('h:i A', strtotime($m->created_at)) ?></span></span></td>
                         <td class="cell-title" data-label="Product">
                             <?= $m->product ? Html::a(Html::encode($m->product->item_name), ['view', 'id' => $m->product_id], ['class' => 'p-title text-decoration-none']) : 'Product #' . (int)$m->product_id ?>
                         </td>
                         <td data-label="Type"><span class="ui-pill tone-<?= $m->getTypeTone() ?>"><?= Html::encode($m->getTypeLabel()) ?></span></td>
-                        <td class="text-end num fw-semibold <?= $chg < 0 ? 'text-danger' : 'text-success' ?>" data-label="Change"><?= ($chg > 0 ? '+' : '') . Stock::fmt($chg) ?> <span class="fw-normal text-muted small"><?= $unit ?></span></td>
-                        <td class="text-end num" data-label="Balance"><?= Stock::fmt($m->balance_after) ?></td>
-                        <td data-label="Reference">
+                        <td class="text-end num fw-semibold <?= $chg < 0 ? 'text-danger' : ($chg > 0 ? 'text-success' : 'text-muted') ?>" data-label="Change"><span class="stock-qty"><?= $chg ? ($chg > 0 ? '+' : '') . Stock::fmt($chg) : '—' ?><?php if ($chg): ?><span class="u"><?= $unit ?></span><?php endif; ?></span></td>
+                        <td class="text-end num" data-label="Balance"><span class="stock-qty"><?= Stock::fmt($m->balance_after) ?><span class="u"><?= $unit ?></span></span></td>
+                        <td data-label="Reference"><div class="stock-ref">
                             <?php if ($m->ref_type === 'invoice' && $m->ref_id): ?>
-                                <?= Html::a('<i class="fas fa-file-invoice me-1"></i>' . Html::encode($m->ref_no ?: 'Invoice'), ['/invoice/view', 'id' => $m->ref_id], ['encode' => false, 'target' => '_blank']) ?><br>
+                                <?= Html::a('<i class="fas fa-file-invoice me-1"></i>' . Html::encode($m->ref_no ?: 'Invoice'), ['/invoice/view', 'id' => $m->ref_id], ['encode' => false, 'target' => '_blank', 'class' => 'ref-no']) ?>
                             <?php endif; ?>
-                            <span class="text-muted small"><?= Html::encode($m->note ?? '') ?></span>
-                        </td>
+                            <?php if ($m->note): ?><span class="ref-note"><?= Html::encode($m->note) ?></span><?php endif; ?>
+                        </div></td>
                         <td class="text-nowrap" data-label="By"><?= Html::encode($users[(int)$m->created_by] ?? '—') ?></td>
                     </tr>
                 <?php endforeach; ?>
