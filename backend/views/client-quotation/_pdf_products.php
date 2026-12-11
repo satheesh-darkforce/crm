@@ -33,27 +33,27 @@ $imgTag = function (backend\models\ProductImage $img, float $boxW, float $boxH):
 };
 ?>
 <style>
-    .qp { font-family: sans-serif; font-size: 9.5pt; color: #1e293b; }
-    .qp h2 { font-size: 13pt; margin: 0 0 3mm; color: #0f7a2e; }
-    .qp table.prod { width: 100%; border-collapse: collapse; margin-bottom: 5mm; page-break-inside: avoid; }
-    .qp table.prod td.head { background: #f1f7f3; border-left: 1.2mm solid #0f7a2e; padding: 2mm 3mm; }
-    .qp .name { font-size: 11.5pt; font-weight: bold; color: #0f3d24; }
-    .qp .muted { color: #64748b; font-size: 8.5pt; }
-    .qp td.img { width: 33.3%; height: 50mm; text-align: center; vertical-align: middle; border: 0.2mm solid #e2e8f0; padding: 2mm; }
-    .qp td.noimg { color: #94a3b8; font-size: 8.5pt; padding: 3mm; border: 0.2mm solid #e2e8f0; }
+    td, div, span { font-family: dejavusans; color: #1f2a37; }
+    div.ptitle { font-size: 14pt; text-align: center; background: #eef4ef; border: 0.3mm solid #cdd8cf; padding: 3mm; margin-bottom: 5mm; }
+    table.prod { width: 100%; border-collapse: collapse; margin-bottom: 5mm; page-break-inside: avoid; }
+    td.head { background: #eef4ef; border-left: 1.2mm solid #2f7a4a; padding: 2mm 3mm; font-size: 9pt; }
+    span.name { font-size: 11pt; font-weight: bold; color: #1f2a37; }
+    span.muted { color: #6b7280; font-size: 8.2pt; }
+    td.img { width: 33.3%; height: 50mm; text-align: center; vertical-align: middle; border: 0.3mm solid #cdd8cf; padding: 2mm; }
+    td.noimg { color: #94a3b8; font-size: 8.5pt; padding: 3mm; border: 0.3mm solid #cdd8cf; }
 </style>
-<div class="qp">
-    <h2>Products</h2>
-    <?php foreach ($products as $p):
+<div>
+    <div class="ptitle">Product Images</div>
+    <?php foreach ($products as $n => $p):
         $tags = array_values(array_filter(array_map(fn($img) => $imgTag($img, $boxW, $boxH), $p->images)));
         $meta = array_filter([$p->product_code, $p->category->name ?? null]);
         ?>
         <table class="prod">
             <tr>
                 <td class="head" colspan="3">
-                    <span class="name"><?= Html::encode($p->item_name) ?></span>
+                    <span class="name"><?= sprintf('%02d', $n + 1) ?>. <?= Html::encode($p->item_name) ?></span>
                     <?php if ($meta): ?><br><span class="muted"><?= Html::encode(implode(' · ', $meta)) ?></span><?php endif; ?>
-                    <?php if ($p->short_description): ?><br><?= Html::encode($p->short_description) ?><?php endif; ?>
+                    <?php if ($p->short_description): ?><br><span style="font-size:8.5pt;"><?= Html::encode($p->short_description) ?></span><?php endif; ?>
                 </td>
             </tr>
             <?php if ($tags): ?>

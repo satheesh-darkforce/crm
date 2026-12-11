@@ -173,6 +173,23 @@ $indexUrl = Url::to(['index']);
                 'errors'       => $lineErrors ?? [],
             ]) ?>
             <div class="row g-3 mt-1">
+                <div class="col-12">
+                    <fieldset class="mb-0">
+                        <legend class="form-label fs-6 mb-1">Include product images in the quotation?</legend>
+                        <?php $inc = (int)$model->include_images; ?>
+                        <div class="form-check form-check-inline">
+                            <input class="form-check-input" type="radio" name="ClientQuotation[include_images]" id="quote-images-yes" value="1"<?= $inc ? ' checked' : '' ?>>
+                            <label class="form-check-label" for="quote-images-yes">Yes — add a page with each product's name and images</label>
+                        </div>
+                        <div class="form-check form-check-inline">
+                            <input class="form-check-input" type="radio" name="ClientQuotation[include_images]" id="quote-images-no" value="0"<?= $inc ? '' : ' checked' ?>>
+                            <label class="form-check-label" for="quote-images-no">No</label>
+                        </div>
+                        <div class="form-text">Only catalogue products that have images are shown. Use Preview to check the result.</div>
+                    </fieldset>
+                </div>
+            </div>
+            <div class="row g-3 mt-1">
                 <div class="col-12 col-md-6">
                     <?= $form->field($model, 'terms')->textarea(['rows' => 3, 'class' => 'form-control form-control-sm', 'placeholder' => 'One term per line'])->label('Terms & Conditions (one per line)') ?>
                 </div>

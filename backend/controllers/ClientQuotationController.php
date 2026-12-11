@@ -588,26 +588,28 @@ class ClientQuotationController extends Controller
             $developer  = $this->findDeveloperForQuotationUser($quotedById);
             $additional = $this->findDeveloperForQuotationUser((int) $model->alternate_quote_by);
 
-            $html = $this->renderPartial('_pdf_template', [
+            // The lines typed on the form (not saved yet), shown exactly as they would be saved.
+            [$lines] = $this->readQuoteItems($model);
+            $model->populateRelation('items', array_map(function (array $l, int $i) {
+                $item = new ClientQuotationItem();
+                $item->setAttributes([
+                    'product_id' => $l['product_id'], 'sort_order' => $i, 'description' => $l['description'], 'hsn_sac' => $l['hsn_sac'],
+                    'unit' => $l['unit'], 'quantity' => $l['quantity'], 'unit_price' => $l['unit_price'], 'discount_percent' => $l['discount_percent'],
+                    'gst_rate' => $l['gst_rate'], 'taxable_amount' => $l['taxable_amount'], 'gst_amount' => $l['gst_amount'], 'line_total' => $l['line_total'],
+                ], false);
+                return $item;
+            }, array_values($lines), array_keys(array_values($lines))));
+            $model->populateRelation('client', $client);
+
+            $mpdf = $this->createQuotationPdf();
+            $this->writeQuotationDocument($mpdf, $model, $developer, fn() => $this->renderPartial('_pdf_template', [
                 'preview'             => 1,
                 'company_name'        => $client->company_name ?? '',
                 'model'               => $model,
                 'client'              => $client,
                 'developer'           => $developer,
                 'additionalDeveloper' => $additional,
-            ]);
-
-            $mpdf = $this->createQuotationPdf();
-            $this->writeQuotationCover($mpdf, $html);
-
-            // Page 2: the products picked on the form (not saved yet).
-            $rows     = Yii::$app->request->post('QuoteItems', []);
-            $products = \backend\models\Product::listForPdf(is_array($rows)
-                ? array_map(fn($r) => is_array($r) ? ($r['product_id'] ?? null) : null, $rows) : []);
-            if ($products) {
-                $this->addQuotationLetterheadPage($mpdf);
-                $mpdf->WriteHTML($this->renderPartial('_pdf_products', ['products' => $products]));
-            }
+            ]));
 
             $tempPdf = Yii::getAlias('@runtime') . '/form_' . uniqid() . '.pdf';
             $mpdf->Output($tempPdf, Destination::FILE);
@@ -683,27 +685,12 @@ class ClientQuotationController extends Controller
         $developer  = $this->findDeveloperForQuotationUser((int) $rootQuote->quoted_by);
         $additional = $this->findDeveloperForQuotationUser((int) $rootQuote->alternate_quote_by);
 
-        $html = $this->renderPartial('_pdf_template', [
+        $mpdf = $this->createQuotationPdf();
+        $this->writeQuotationDocument($mpdf, $latestQuote ?: $model, $developer, fn() => $this->renderPartial('_pdf_template', [
             'model'               => $latestQuote,
             'developer'           => $developer,
             'additionalDeveloper' => $additional,
-        ]);
-
-        $mpdf = $this->createQuotationPdf();
-        $this->writeQuotationCover($mpdf, $html);
-        // Page 2: name and images of each catalogue product picked on the quote.
-        if ($latestQuote && ($products = $latestQuote->getQuotedProducts())) {
-            $this->addQuotationLetterheadPage($mpdf);
-            $mpdf->WriteHTML($this->renderPartial('_pdf_products', ['products' => $products]));
-        }
-        // Item-based quote: add the items page (lines, GST summary, bank, terms).
-        if ($latestQuote && $latestQuote->hasItems()) {
-            $this->addQuotationLetterheadPage($mpdf);
-            $mpdf->WriteHTML($this->renderPartial('_pdf_items', [
-                'model' => $latestQuote,
-                'bank'  => \backend\models\BankDetail::find()->where(['status' => 1])->orderBy(['is_default' => SORT_DESC, 'id' => SORT_ASC])->one(),
-            ]));
-        }
+        ]));
 
         $generated = Yii::getAlias('@runtime') . '/quotation_' . time() . '.pdf';
         $mpdf->Output($generated, Destination::FILE);
@@ -937,7 +924,7 @@ class ClientQuotationController extends Controller
         $src  = $this->findModel($id);
         $copy = new ClientQuotation();
         foreach (['client_id', 'lead_id', 'project_name', 'address', 'address_id', 'quote_for', 'deployment_type', 'alternate_quote_by', 'estimation_cost',
-                  'tax_mode', 'terms', 'notes'] as $a) {
+                  'tax_mode', 'terms', 'notes', 'include_images'] as $a) {
             if ($copy->hasAttribute($a)) {
                 $copy->$a = $src->$a;
             }
@@ -1440,6 +1427,46 @@ class ClientQuotationController extends Controller
             'odd-header-value' => -1, 'odd-footer-value' => -1,
         ]);
         $mpdf->WriteHTML($html);
+    }
+
+    /**
+     * The quotation document. Item-based quotes: the quotation sheet first, then
+     * (when "include images" is on) a page with the products' names and images.
+     * Quotes without items keep the cover page, which carries the estimate.
+     *
+     * @param callable $coverHtml fn(): string — renders the cover, only called when needed
+     */
+    private function writeQuotationDocument(Mpdf $mpdf, ClientQuotation $quote, $developer, callable $coverHtml): void
+    {
+        if (!$quote->items) {
+            $this->writeQuotationCover($mpdf, $coverHtml());
+            return;
+        }
+        $mpdf->DefHTMLHeaderByName('estHeader', $this->renderPartial('_pdf_estimate_frame', ['part' => 'header', 'model' => $quote]));
+        $mpdf->DefHTMLFooterByName('estFooter', $this->renderPartial('_pdf_estimate_frame', ['part' => 'footer', 'model' => $quote]));
+        $page = fn() => $mpdf->AddPageByArray([
+            'margin-left' => 12, 'margin-right' => 12, 'margin-top' => 30, 'margin-bottom' => 18,
+            'margin-header' => 9, 'margin-footer' => 8,
+            'odd-header-name' => 'html_estHeader', 'odd-header-value' => 1,
+            'odd-footer-name' => 'html_estFooter', 'odd-footer-value' => 1,
+        ]);
+
+        $page();
+        $mpdf->WriteHTML($this->renderPartial('_pdf_items', [
+            'model'     => $quote,
+            'developer' => $developer,
+            'bank'      => \backend\models\BankDetail::find()->where(['status' => 1])->orderBy(['is_default' => SORT_DESC, 'id' => SORT_ASC])->one(),
+        ]));
+
+        if ((int)$quote->include_images) {
+            // Only products that have at least one usable image file.
+            $products = array_values(array_filter($quote->getQuotedProducts(),
+                fn($p) => (bool)array_filter($p->images, fn($img) => $img->getFilePath() !== null)));
+            if ($products) {
+                $page();
+                $mpdf->WriteHTML($this->renderPartial('_pdf_products', ['products' => $products]));
+            }
+        }
     }
 
     /** Starts a normal page with the letterhead header/footer (stays on for later pages). */

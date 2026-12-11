@@ -1,124 +1,196 @@
 <?php
 /**
- * Items page of the quotation PDF (mPDF): line items, GST summary, total in
- * words, bank details, terms, notes and signatory — the layout Green Divine's
- * own quote sheet uses.
+ * Quotation sheet (mPDF) — page 1 of an item-based quotation. One bordered box:
+ * title, "To" + quote details, the line items (columns run down to the totals),
+ * GST summary, total in words, then terms / bank details beside the signatory.
+ * The running header and footer come from _pdf_estimate_frame.
+ *
+ * mPDF applies flat class selectors (td.c) reliably but not nested ones, and does
+ * not pass fonts from a <div> into tables — hence one class per cell type.
  *
  * @var backend\models\ClientQuotation $model
  * @var backend\models\BankDetail|null $bank
+ * @var backend\models\Developer|null  $developer  person who prepared the quote
  */
 
+use backend\components\Company;
 use backend\components\LineItems;
+use backend\components\Money;
 use backend\models\ClientQuotationItem;
 use yii\helpers\Html;
 
-$items = $model->items;
-$mode  = (int)($model->tax_mode ?: LineItems::TAX_INTRA);
-$t     = LineItems::totals(array_map(fn(ClientQuotationItem $i) => $i->toLine(), $items), $mode);
-$m     = fn($v, int $dp = 2) => number_format((float)$v, $dp);
-$qty   = fn($v) => rtrim(rtrim(number_format((float)$v, 3, '.', ''), '0'), '.');
+$items  = $model->items;
+$mode   = (int)($model->tax_mode ?: LineItems::TAX_INTRA);
+$t      = LineItems::totals(array_map(fn(ClientQuotationItem $i) => $i->toLine(), $items), $mode);
+$money  = fn($v, int $dp = 2) => Money::inr($v, $dp, false);
+$qty    = fn($v) => rtrim(rtrim(number_format((float)$v, 3, '.', ''), '0'), '.');
+$lines  = fn(?string $text) => array_values(array_filter(array_map('trim', explode("\n", (string)$text)), 'strlen'));
 $client = $model->client;
 $hasDisc = $t['discount_total'] > 0;
-$lines = fn(?string $text) => array_filter(array_map('trim', explode("\n", (string)$text)));
+$taxed   = $mode !== LineItems::TAX_NONE;
+
+$quoteDate = $model->quote_date ? strtotime($model->quote_date) : time();
+$cols      = 7 + ($hasDisc ? 1 : 0);          // NO, Particulars, HSN, Qty, Rate, [Disc], GST, Amount
+
+$toName     = trim((string)($client->company_name ?? '')) ?: trim((string)($client->client_name ?? ''));
+$toContact  = trim((string)($client->contact_person ?? ''));
+$toAddress  = trim((string)($model->address ?: ($client->address ?? '')));
+$preparedBy = trim((string)($developer->developer_name ?? ''));
+$preparedPh = trim((string)($developer->official_mobile_no ?? $developer->mobile ?? ''));
+
+// Keep the item area a decent height on short quotes, like a printed estimate sheet.
+$fillerMm = max(0, 9 - count($items)) * 9;
+
+// Totals block rows: [label, value].
+$sumRows = [['Sub Total', $money($t['sub_total'])]];
+if ($hasDisc) {
+    $sumRows[] = ['Discount', '-' . $money($t['discount_total'])];
+    $sumRows[] = ['Taxable amount', $money($t['taxable_total'])];
+}
+foreach ($t['by_rate'] as $rate => $r) {
+    if ($mode === LineItems::TAX_INTRA) {
+        $half = round($r['gst'] / 2, 2);
+        $sumRows[] = ['CGST @ ' . ((float)$rate / 2) . '%', $money($half)];
+        $sumRows[] = ['SGST @ ' . ((float)$rate / 2) . '%', $money($r['gst'] - $half)];
+    } elseif ($mode === LineItems::TAX_INTER) {
+        $sumRows[] = ['IGST @ ' . (float)$rate . '%', $money($r['gst'])];
+    }
+}
+if ((float)$t['round_off'] != 0) {
+    $sumRows[] = ['Round off', $money($t['round_off'])];
+}
+
+$border = '#cdd8cf';
+$line   = '0.3mm solid ' . $border;
 ?>
 <style>
-    .qi { font-family: sans-serif; font-size: 9.5pt; color: #1e293b; }
-    .qi h2 { font-size: 13pt; margin: 0 0 2mm; color: #0f7a2e; }
-    .qi .meta td { padding: 1mm 0; vertical-align: top; }
-    .qi table.items { width: 100%; border-collapse: collapse; margin-top: 4mm; }
-    .qi table.items th { background: #0f7a2e; color: #fff; font-size: 8.5pt; padding: 2mm; text-align: left; }
-    .qi table.items td { border-bottom: 0.2mm solid #e2e8f0; padding: 2mm; vertical-align: top; }
-    .qi .r { text-align: right; }
-    .qi table.sum { width: 75mm; border-collapse: collapse; margin-left: auto; margin-top: 3mm; }
-    .qi table.sum td { padding: 1.2mm 2mm; }
-    .qi table.sum tr.grand td { border-top: 0.4mm solid #0f7a2e; font-weight: bold; font-size: 11pt; }
-    .qi .box { border: 0.2mm solid #e2e8f0; padding: 3mm; margin-top: 4mm; }
-    .qi .muted { color: #64748b; }
-    .qi ul { margin: 1mm 0 0 4mm; padding: 0; }
+    td, th, div, span { font-family: dejavusans; color: #1f2a37; }
+    table.box { width: 100%; border: <?= $line ?>; border-collapse: collapse; }
+    table.inner { width: 100%; border-collapse: collapse; }
+    td.title { background: #eef4ef; text-align: center; padding: 4mm 3mm 3.5mm; border-bottom: <?= $line ?>; }
+    td.party { vertical-align: top; padding: 3mm; font-size: 9pt; line-height: 1.5; }
+    th.h  { background: #eef4ef; font-weight: normal; font-size: 8.5pt; padding: 2.4mm 2mm; text-align: left;  border-top: <?= $line ?>; border-bottom: <?= $line ?>; }
+    th.hr { background: #eef4ef; font-weight: normal; font-size: 8.5pt; padding: 2.4mm 2mm; text-align: right; border-top: <?= $line ?>; border-bottom: <?= $line ?>; }
+    td.c0 { font-size: 9pt; padding: 2.4mm 2mm; vertical-align: top; }
+    td.c  { font-size: 9pt; padding: 2.4mm 2mm; vertical-align: top; border-left: <?= $line ?>; }
+    td.cr { font-size: 9pt; padding: 2.4mm 2mm; vertical-align: top; border-left: <?= $line ?>; text-align: right; }
+    td.lbl { font-size: 9pt; padding: 1.6mm 2mm; text-align: right; }
+    td.val { font-size: 9pt; padding: 1.6mm 2mm; text-align: right; }
+    td.glbl { background: #eef4ef; font-weight: bold; font-size: 10.5pt; padding: 2.6mm 2mm; text-align: right; border-top: <?= $line ?>; border-bottom: <?= $line ?>; }
+    td.words { font-size: 9pt; text-align: right; padding: 2.6mm 2mm; border-bottom: <?= $line ?>; }
+    td.foot { vertical-align: top; padding: 3mm; font-size: 8.5pt; line-height: 1.55; }
+    span.muted { color: #6b7280; }
+    div.item { font-weight: bold; font-size: 9.5pt; }
+    div.sub  { color: #6b7280; font-size: 8.2pt; margin-top: 0.8mm; }
+    div.fh   { font-weight: bold; font-size: 9pt; margin-bottom: 1mm; }
 </style>
-<div class="qi">
-    <h2>Quotation <?= Html::encode($model->quote_no) ?></h2>
-    <table class="meta" width="100%">
-        <tr>
-            <td width="55%">
-                <strong>Bill to</strong><br>
-                <?= Html::encode($client->company_name ?? $client->client_name ?? '') ?><br>
-                <?= nl2br(Html::encode($model->address ?: ($client->address ?? ''))) ?>
-                <?php if (!empty($client->phone)): ?><br>Mobile: <?= Html::encode($client->phone) ?><?php endif; ?>
-                <?php if (!empty($client->gst_no)): ?><br>GSTIN: <?= Html::encode($client->gst_no) ?><?php endif; ?>
-            </td>
-            <td width="45%" class="r">
-                Date: <?= Html::encode($model->quote_date ? date('d M Y', strtotime($model->quote_date)) : '') ?><br>
-                <?php if ($model->valid_until): ?>Valid until: <?= date('d M Y', strtotime($model->valid_until)) ?><br><?php endif; ?>
-                <?php if ($model->project_name): ?>Project: <?= Html::encode($model->project_name) ?><br><?php endif; ?>
-                <span class="muted"><?= Html::encode(LineItems::taxModeOptions()[$mode] ?? '') ?></span>
-            </td>
-        </tr>
-    </table>
+<table class="box">
+    <tr><td colspan="<?= $cols ?>" class="title">
+        <span style="font-size:16pt;">Quotation</span><br>
+        <span style="font-size:9.5pt; line-height:2;">Quotation Date : <?= date('d F Y', $quoteDate) ?></span>
+    </td></tr>
 
-    <table class="items">
-        <thead>
-        <tr>
-            <th width="6%">#</th><th>Item</th><th width="11%">HSN/SAC</th><th width="12%" class="r">Qty</th><th width="12%" class="r">Rate (₹)</th>
-            <?php if ($hasDisc): ?><th width="7%" class="r">Disc</th><?php endif; ?>
-            <th width="9%" class="r">GST</th><th width="14%" class="r">Amount (₹)</th>
-        </tr>
-        </thead>
-        <tbody>
-        <?php foreach ($items as $i => $it): ?>
+    <tr><td colspan="<?= $cols ?>" style="padding:0;">
+        <table class="inner">
             <tr>
-                <td><?= $i + 1 ?></td>
-                <td><?= Html::encode($it->description) ?></td>
-                <td><?= Html::encode($it->hsn_sac ?: '-') ?></td>
-                <td class="r"><?= $qty($it->quantity) ?> <?= Html::encode($it->unit) ?></td>
-                <td class="r"><?= $m($it->unit_price) ?></td>
-                <?php if ($hasDisc): ?><td class="r"><?= (float)$it->discount_percent ? (float)$it->discount_percent . '%' : '-' ?></td><?php endif; ?>
-                <td class="r"><?= $mode === LineItems::TAX_NONE ? '-' : (float)$it->gst_rate . '%' ?></td>
-                <td class="r"><?= $m($it->line_total) ?></td>
+                <td width="56%" class="party" style="border-right: <?= $line ?>;">
+                    <b>TO :</b><br>
+                    <b><?= Html::encode($toName ?: '-') ?></b><br>
+                    <?php if ($toContact !== '' && $toContact !== $toName): ?><?= Html::encode($toContact) ?><br><?php endif; ?>
+                    <?php if ($toAddress !== ''): ?><?= nl2br(Html::encode($toAddress)) ?><br><?php endif; ?>
+                    <?php if (!empty($client->phone)): ?>Phone : <?= Html::encode($client->phone) ?><br><?php endif; ?>
+                    <?php if (!empty($client->gst_no)): ?>GSTIN : <?= Html::encode($client->gst_no) ?><?php endif; ?>
+                </td>
+                <td width="44%" class="party">
+                    <b>Quotation No</b> : <?= Html::encode($model->quote_no ?: '-') ?><br>
+                    <b>Date</b> : <?= date('d/ M /Y', $quoteDate) ?><br>
+                    <?php if ($model->valid_until): ?><b>Valid until</b> : <?= date('d-M-Y', strtotime($model->valid_until)) ?><br><?php endif; ?>
+                    <?php if ($model->project_name): ?><b>Project</b> : <?= Html::encode($model->project_name) ?><br><?php endif; ?>
+                    <?php if ($preparedBy !== ''): ?><b>Contact</b> : <?= Html::encode($preparedBy . ($preparedPh !== '' ? ' · ' . $preparedPh : '')) ?><br><?php endif; ?>
+                    <?php if ($taxed): ?><span class="muted"><?= Html::encode(LineItems::taxModeOptions()[$mode] ?? '') ?></span><?php endif; ?>
+                </td>
             </tr>
-        <?php endforeach; ?>
-        </tbody>
-    </table>
+        </table>
+    </td></tr>
 
-    <table class="sum">
-        <tr><td>Sub-total</td><td class="r"><?= $m($t['sub_total']) ?></td></tr>
-        <?php if ($hasDisc): ?><tr><td>Discount</td><td class="r">-<?= $m($t['discount_total']) ?></td></tr><?php endif; ?>
-        <tr><td>Taxable amount</td><td class="r"><?= $m($t['taxable_total']) ?></td></tr>
-        <?php foreach ($t['by_rate'] as $rate => $r): ?>
-            <?php if ($mode === LineItems::TAX_INTRA): $c = round($r['gst'] / 2, 2); ?>
-                <tr><td>CGST @<?= (float)$rate / 2 ?>%</td><td class="r"><?= $m($c) ?></td></tr>
-                <tr><td>SGST @<?= (float)$rate / 2 ?>%</td><td class="r"><?= $m($r['gst'] - $c) ?></td></tr>
-            <?php else: ?>
-                <tr><td>IGST @<?= (float)$rate ?>%</td><td class="r"><?= $m($r['gst']) ?></td></tr>
-            <?php endif; ?>
-        <?php endforeach; ?>
-        <?php if ($t['round_off'] != 0): ?><tr><td>Round off</td><td class="r"><?= $m($t['round_off']) ?></td></tr><?php endif; ?>
-        <tr class="grand"><td>Total (₹)</td><td class="r"><?= $m($t['rounded_total'], 0) ?></td></tr>
-    </table>
-    <div class="box"><strong>Amount in words:</strong> <?= Html::encode(LineItems::amountInWords($t['rounded_total'])) ?></div>
+    <tr>
+        <th class="h" width="6%">NO</th>
+        <th class="h">Particulars</th>
+        <th class="h" width="12%">HSN / SAC</th>
+        <th class="hr" width="12%">Qty</th>
+        <th class="hr" width="11%">Rate (₹)</th>
+        <?php if ($hasDisc): ?><th class="hr" width="7%">Disc</th><?php endif; ?>
+        <th class="hr" width="7%">GST</th>
+        <th class="hr" width="14%">Amount (₹)</th>
+    </tr>
 
-    <table width="100%" style="margin-top:4mm">
+    <?php foreach ($items as $i => $it):
+        $desc  = $lines($it->description);
+        $head  = $desc[0] ?? '-';
+        $rest  = array_slice($desc, 1);
+        $short = trim((string)($it->product->short_description ?? ''));
+        if ($short !== '' && stripos((string)$it->description, $short) === false) {
+            $rest[] = $short;
+        }
+        ?>
         <tr>
-            <td width="50%" style="vertical-align:top">
-                <?php if ($bank && !$bank->isPlaceholder()): ?>
-                    <strong>Bank details</strong><br>
-                    Name: <?= Html::encode($bank->acc_name) ?><br>
-                    Account No: <?= Html::encode($bank->acc_no) ?><br>
-                    IFSC: <?= Html::encode($bank->ifsc) ?><br>
-                    Bank: <?= Html::encode(trim($bank->bank_name . ', ' . $bank->branch, ', ')) ?>
-                <?php endif; ?>
+            <td class="c0"><?= sprintf('%02d', $i + 1) ?></td>
+            <td class="c">
+                <div class="item"><?= Html::encode($head) ?></div>
+                <?php foreach ($rest as $sub): ?><div class="sub">• <?= Html::encode($sub) ?></div><?php endforeach; ?>
             </td>
-            <td width="50%" style="vertical-align:top">
-                <?php if ($terms = $lines($model->terms)): ?>
-                    <strong>Terms and conditions</strong>
-                    <ul><?php foreach ($terms as $l): ?><li><?= Html::encode($l) ?></li><?php endforeach; ?></ul>
-                <?php endif; ?>
-                <?php if ($notes = $lines($model->notes)): ?>
-                    <br><strong>Notes</strong>
-                    <ul><?php foreach ($notes as $l): ?><li><?= Html::encode($l) ?></li><?php endforeach; ?></ul>
-                <?php endif; ?>
-            </td>
+            <td class="c"><?= Html::encode($it->hsn_sac ?: '-') ?></td>
+            <td class="cr"><?= $qty($it->quantity) ?>&nbsp;<?= Html::encode($it->unit) ?></td>
+            <td class="cr"><?= $money($it->unit_price) ?></td>
+            <?php if ($hasDisc): ?><td class="cr"><?= (float)$it->discount_percent ? (float)$it->discount_percent . '%' : '-' ?></td><?php endif; ?>
+            <td class="cr"><?= $taxed ? (float)$it->gst_rate . '%' : '-' ?></td>
+            <td class="cr"><?= $money($it->line_total) ?></td>
         </tr>
-    </table>
-    <div style="text-align:right; margin-top:14mm"><strong>Authorised signatory</strong></div>
-</div>
+    <?php endforeach; ?>
+    <?php if ($fillerMm > 0): ?>
+        <tr>
+            <?php for ($c = 0; $c < $cols; $c++): ?><td class="<?= $c === 0 ? 'c0' : 'c' ?>" style="height:<?= $fillerMm ?>mm;"></td><?php endfor; ?>
+        </tr>
+    <?php endif; ?>
+
+    <?php foreach ($sumRows as $n => [$label, $value]):
+        $top = $n === 0 ? 'border-top: ' . $line . '; padding-top: 3mm;' : ''; ?>
+        <tr>
+            <td colspan="<?= $cols - 1 ?>" class="lbl" style="<?= $top ?>"><?= Html::encode($label) ?></td>
+            <td class="val" style="<?= $top ?>"><?= $value ?></td>
+        </tr>
+    <?php endforeach; ?>
+    <tr>
+        <td colspan="<?= $cols - 1 ?>" class="glbl">Total :</td>
+        <td class="glbl">₹<?= $money($t['rounded_total'], 0) ?></td>
+    </tr>
+    <tr><td colspan="<?= $cols ?>" class="words"><?= Html::encode(LineItems::amountInWords($t['rounded_total'])) ?></td></tr>
+
+    <tr><td colspan="<?= $cols ?>" style="padding:0;">
+        <table class="inner">
+            <tr>
+                <td width="56%" class="foot" style="border-right: <?= $line ?>;">
+                    <?php if ($terms = $lines($model->terms)): ?>
+                        <div class="fh">Terms &amp; Conditions</div>
+                        <?php foreach ($terms as $l): ?>• <?= Html::encode($l) ?><br><?php endforeach; ?>
+                    <?php endif; ?>
+                    <?php if ($notes = $lines($model->notes)): ?>
+                        <div class="fh" style="margin-top:2.5mm;">Notes</div>
+                        <?php foreach ($notes as $l): ?>• <?= Html::encode($l) ?><br><?php endforeach; ?>
+                    <?php endif; ?>
+                    <?php if ($bank && !$bank->isPlaceholder()): ?>
+                        <div class="fh" style="margin-top:2.5mm;">Bank details</div>
+                        <?= Html::encode($bank->acc_name) ?> · A/c <?= Html::encode($bank->acc_no) ?><br>
+                        IFSC <?= Html::encode($bank->ifsc) ?> · <?= Html::encode(trim($bank->bank_name . ', ' . $bank->branch, ', ')) ?>
+                    <?php endif; ?>
+                </td>
+                <td width="44%" class="foot" style="text-align:center;">
+                    <b style="font-size:9.5pt;"><?= Html::encode(mb_strtoupper(Company::get('legalName') ?: Company::get('name'))) ?></b>
+                    <br><br><br><br><br>
+                    Date : <?= date('d F Y', $quoteDate) ?><br>
+                    <b>Authorised Signatory</b>
+                </td>
+            </tr>
+        </table>
+    </td></tr>
+</table>

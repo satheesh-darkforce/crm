@@ -113,6 +113,8 @@ class ClientQuotation extends ActiveRecord
             [['valid_until'], 'compare', 'compareAttribute' => 'quote_date', 'operator' => '>=', 'type' => 'string', 'skipOnEmpty' => true,
                 'message' => 'Valid until cannot be before the quote date.', 'when' => fn($m) => (string)$m->quote_date !== ''],
             [['tax_mode'], 'in', 'range' => [1, 2, 3]],
+            [['include_images'], 'default', 'value' => 0],
+            [['include_images'], 'boolean'],
             [['terms', 'notes'], 'trim'],
             [['terms', 'notes'], 'string', 'max' => 5000],
             [['quote_no'], 'string', 'max' => 50],
@@ -152,6 +154,7 @@ class ClientQuotation extends ActiveRecord
             'tax_mode' => 'GST Type',
             'terms' => 'Terms & Conditions',
             'notes' => 'Notes',
+            'include_images' => 'Include product images',
         ];
     }
 
@@ -200,7 +203,8 @@ class ClientQuotation extends ActiveRecord
      */
     public function getQuotedProducts(): array
     {
-        return Product::listForPdf($this->getItems()->select('product_id')->column());
+        // Uses the loaded relation, so an unsaved preview with populated items works too.
+        return Product::listForPdf(array_map(fn($i) => $i->product_id, $this->items));
     }
 
     public function getInvoice(): \yii\db\ActiveQuery

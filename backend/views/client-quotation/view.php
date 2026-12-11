@@ -37,9 +37,14 @@ $fmtStamp = static fn($d) => !empty($d) ? date('d M Y, h:i A', strtotime((string
 .cq-hero           { background: linear-gradient(135deg, #5d4ff0 0%, #7366ff 100%); color:#fff; padding: 24px 28px; border-radius: 14px; box-shadow: none; margin-bottom: 22px; }
 .cq-hero h2        { margin: 0 0 4px; font-weight: 700; letter-spacing: .3px; }
 .cq-hero .hero-sub { opacity: .9; font-size: .78rem; text-transform: uppercase; letter-spacing: .6px; font-weight: 600; }
-.cq-hero .hero-meta{ font-size: .85rem; opacity: .95; margin-top: 12px; }
+.cq-hero .hero-meta{ font-size: .85rem; opacity: .95; margin-top: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.cq-hero .hero-meta .badge, .cq-hero .hero-meta .ui-pill { margin: 0 !important; line-height: 1.2; }
+.cq-hero .hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 18px; padding-top: 16px; border-top: 1px solid rgba(255,255,255,.22); }
+.cq-hero .hero-actions .end { margin-left: auto; display: flex; flex-wrap: wrap; gap: 8px; }
 .cq-hero .badge    { font-size: .72rem; padding: .45em .75em; letter-spacing: .5px; }
-.cq-hero .btn      { border-radius: 8px; font-weight: 600; }
+.cq-hero .btn      { border-radius: 8px; font-weight: 600; height: 34px; display: inline-flex; align-items: center; padding: 0 14px; white-space: nowrap; }
+.cq-hero .btn-light { background: #fff; border-color: #fff; color: #3b3486; }
+.cq-hero .btn-light:hover { background: #eef0ff; border-color: #eef0ff; color: #3b3486; }
 .cq-hero .btn-outline-light:hover { color: #0ea5e9; }
 
 .cq-section        { background:#fff; border:1px solid #e2e8f0; border-radius: 12px; padding: 22px 24px; margin-bottom: 20px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.04); }
@@ -72,25 +77,20 @@ $fmtStamp = static fn($d) => !empty($d) ? date('d M Y, h:i A', strtotime((string
 <div class="ui-page cq-wrap">
 
     <!-- Hero ───────────────────────────────────────────────────────────── -->
-    <div class="cq-hero d-flex flex-wrap justify-content-between align-items-start">
+    <div class="cq-hero">
         <div>
             <div class="hero-sub">Client Quotation</div>
             <h2><?= Html::encode($model->quote_no) ?></h2>
             <div class="hero-meta">
-                <span class="me-3"><i class="fas fa-calendar-alt me-1"></i> <?= $fmtDate($model->quote_date) ?></span>
-                <?php if (!$simple): ?><span class="me-3"><i class="fas fa-tag me-1"></i> <?= Html::encode($quoteForTxt) ?></span><?php endif; ?>
+                <span><i class="fas fa-calendar-alt me-1"></i> <?= $fmtDate($model->quote_date) ?></span>
+                <?php if (!$simple): ?><span><i class="fas fa-tag me-1"></i> <?= Html::encode($quoteForTxt) ?></span><?php endif; ?>
                 <span class="badge <?= $statusCls ?>"><?= Html::encode($statusTxt) ?></span>
                 <?php [$qsLabel, $qsTone] = $model->getQuoteStatusPill(); ?>
-                <span class="ui-pill tone-<?= $qsTone ?> ms-1" title="Sales status"><?= Html::encode($qsLabel) ?></span>
-                <?php if ($model->valid_until): ?><span class="ms-2"><i class="fas fa-hourglass-half me-1"></i>Valid until <?= $fmtDate($model->valid_until) ?></span><?php endif; ?>
+                <span class="ui-pill tone-<?= $qsTone ?>" title="Sales status"><?= Html::encode($qsLabel) ?></span>
+                <?php if ($model->valid_until): ?><span><i class="fas fa-hourglass-half me-1"></i>Valid until <?= $fmtDate($model->valid_until) ?></span><?php endif; ?>
             </div>
         </div>
-        <div class="d-flex flex-wrap gap-2 mt-2 mt-md-0">
-            <?php if (UserAccess::checkAccess('client-quotation/cancel') && !$isCancelled && !$isCompleted): ?>
-                <button type="button" class="btn btn-sm btn-danger" data-bs-toggle="modal" data-bs-target="#cancelQuoteModal">
-                    <i class="fas fa-ban me-1"></i> Cancel
-                </button>
-            <?php endif; ?>
+        <div class="hero-actions">
             <?php if (UserAccess::checkAccess('client-quotation/download-latest')): ?>
                 <a class="btn btn-sm btn-light" target="_blank"
                    href="<?= Url::to(['download-latest', 'id' => $model->id]) ?>">
@@ -98,11 +98,11 @@ $fmtStamp = static fn($d) => !empty($d) ? date('d M Y, h:i A', strtotime((string
                 </a>
             <?php endif; ?>
             <?php if (UserAccess::checkAccess('mail/send') && !$isCancelled): ?>
-                <a class="btn btn-sm btn-primary" href="<?= Url::to(['/mail/send', 'type' => 'quotation', 'id' => $model->id, 'purpose' => 'send']) ?>">
+                <a class="btn btn-sm btn-light" href="<?= Url::to(['/mail/send', 'type' => 'quotation', 'id' => $model->id, 'purpose' => 'send']) ?>">
                     <i class="fas fa-envelope me-1"></i> Email quotation
                 </a>
                 <?php if (!$isCompleted): ?>
-                    <a class="btn btn-sm btn-outline-primary bg-white" href="<?= Url::to(['/mail/send', 'type' => 'quotation', 'id' => $model->id, 'purpose' => 'follow_up']) ?>">
+                    <a class="btn btn-sm btn-light" href="<?= Url::to(['/mail/send', 'type' => 'quotation', 'id' => $model->id, 'purpose' => 'follow_up']) ?>">
                         <i class="fas fa-bell me-1"></i> Follow-up
                     </a>
                 <?php endif; ?>
@@ -154,10 +154,17 @@ $fmtStamp = static fn($d) => !empty($d) ? date('d M Y, h:i A', strtotime((string
                 <?= Html::a('<i class="fas fa-copy me-1"></i> Duplicate', ['duplicate', 'id' => $model->id], ['class' => 'btn btn-sm btn-light', 'encode' => false,
                     'data' => ['method' => 'post', 'confirm' => 'Make a new draft quotation with the same client, items and terms?']]) ?>
             <?php endif; ?>
-            <a class="btn btn-sm btn-outline-light" href="<?= Url::to(['index']) ?>"
-               onclick="event.preventDefault(); window.location.replace(this.href); return false;">
-                <i class="fas fa-arrow-left me-1"></i> Back
-            </a>
+            <div class="end">
+                <?php if (UserAccess::checkAccess('client-quotation/cancel') && !$isCancelled && !$isCompleted): ?>
+                    <button type="button" class="btn btn-sm btn-danger" data-bs-toggle="modal" data-bs-target="#cancelQuoteModal">
+                        <i class="fas fa-ban me-1"></i> Cancel
+                    </button>
+                <?php endif; ?>
+                <a class="btn btn-sm btn-outline-light" href="<?= Url::to(['index']) ?>"
+                   onclick="event.preventDefault(); window.location.replace(this.href); return false;">
+                    <i class="fas fa-arrow-left me-1"></i> Back
+                </a>
+            </div>
         </div>
     </div>
 
