@@ -111,7 +111,9 @@ $name  = $user ? ($user->first_name ?? '') ?: $user->username : '';
     </div>
 
     <?php $identity = Yii::$app->user->identity; // $user here is the profile row, not the login ?>
-    <?php $setup = $identity && $identity->isAdmin() ? \backend\components\SetupCheck::issues() : []; ?>
+    <?php // Shown only when switched on in Company Settings (off by default).
+    $setup = $identity && $identity->isAdmin() && \backend\components\Settings::get('dashboard.setupChecklist') === '1'
+        ? \backend\components\SetupCheck::issues() : []; ?>
     <?php if ($setup): ?>
     <!-- Finish setting up: things that make documents / email go out wrong (admins only) -->
     <div class="card mb-3 border-warning-subtle" style="background:#fffbeb">
@@ -158,6 +160,8 @@ $name  = $user ? ($user->first_name ?? '') ?: $user->username : '';
         </ul>
     </div>
     <?php endif; ?>
+
+    <?= $this->render('_gd-charts', ['charts' => $charts ?? [], 'when' => $when]) ?>
 
     <div class="row g-3">
         <?php if ($leads !== null): ?>

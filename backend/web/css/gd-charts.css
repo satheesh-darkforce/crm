@@ -1,0 +1,58 @@
+/* Dashboard charts (site/_gd-charts.php, js/gd-charts.js) */
+.gd-charts-head { display: flex; justify-content: space-between; align-items: center; margin: .25rem 0 .6rem; font-weight: 600; color: var(--app-text-strong, #0f172a); }
+.gd-charts-head .small { font-weight: 500; }
+
+.gd-chart .card-header.gd-chart-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .5rem; }
+.gd-chart-title { display: flex; flex-direction: column; min-width: 0; }
+.gd-chart-sub { font-size: .76rem; font-weight: 400; color: var(--app-text-muted, #64748b); margin-left: 1.6rem; }
+.gd-chart-tools { display: flex; align-items: center; gap: .4rem; margin-left: auto; }
+.gd-chart-tools .btn { line-height: 1.2; }
+
+.gd-chart-filter { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .5rem; padding: .55rem 1rem; border-bottom: 1px solid var(--app-border-soft, #eef0f4); background: #fafbfc; }
+.gd-chart-filter .form-select { width: auto; min-width: 9.5rem; }
+.gd-chart-filter input[type=month] { width: 10.4rem; }
+.gd-chart-lbl { font-size: .78rem; color: var(--app-text-muted, #64748b); margin: 0; }
+
+.gd-chart-summary { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; margin-bottom: .5rem; font-size: .8rem; color: var(--app-text-muted, #64748b); }
+.gd-chart-summary b { color: var(--app-text-strong, #0f172a); font-size: .95rem; font-weight: 600; margin-right: .2rem; }
+.gd-chart-summary:empty { display: none; }
+
+.gd-chart-body { display: flex; align-items: center; gap: 1rem; }
+.gd-chart-canvas { position: relative; height: 250px; flex: 1 1 auto; min-width: 0; }
+.gd-chart[data-type=donut] .gd-chart-canvas { flex: 0 0 210px; height: 210px; }
+.gd-chart-legend { flex: 1 1 auto; min-width: 0; }
+.gd-chart-legend:empty { display: none; }
+.gd-chart.is-loading .gd-chart-canvas { opacity: .45; transition: opacity .15s; }
+
+/* Donut legend doubles as the value list: swatch · name · count · share */
+.gd-leg { list-style: none; margin: 0; padding: 0; font-size: .84rem; }
+.gd-leg li { display: grid; grid-template-columns: 12px 1fr auto 3.2rem; align-items: center; gap: .5rem; padding: .3rem 0; border-bottom: 1px solid var(--app-border-soft, #eef0f4); }
+.gd-leg li:last-child { border-bottom: 0; }
+.gd-leg .sw { width: 12px; height: 12px; border-radius: 3px; }
+.gd-leg .nm { color: var(--app-text, #334155); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gd-leg a.nm { text-decoration: none; }
+.gd-leg a.nm:hover { text-decoration: underline; }
+.gd-leg .vl { font-weight: 600; color: var(--app-text-strong, #0f172a); text-align: right; font-variant-numeric: tabular-nums; }
+.gd-leg .pc { color: var(--app-text-muted, #64748b); text-align: right; font-size: .78rem; font-variant-numeric: tabular-nums; }
+.gd-leg li.is-zero { opacity: .55; }
+.gd-leg .st { font-size: .72rem; margin-right: .3rem; }
+
+/* Bar legend (multi-series) */
+.gd-keys { display: flex; flex-wrap: wrap; gap: .25rem 1rem; font-size: .8rem; color: var(--app-text, #334155); margin-bottom: .35rem; }
+.gd-keys span { display: inline-flex; align-items: center; gap: .35rem; }
+.gd-keys i { width: 11px; height: 11px; border-radius: 3px; display: inline-block; }
+
+.gd-chart-table table { width: 100%; font-size: .82rem; }
+.gd-chart-table th, .gd-chart-table td { padding: .35rem .5rem; border-bottom: 1px solid var(--app-border-soft, #eef0f4); }
+.gd-chart-table th { font-weight: 600; color: var(--app-text-muted, #64748b); font-size: .74rem; text-transform: uppercase; letter-spacing: .03em; }
+.gd-chart-table td.n, .gd-chart-table th.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.gd-chart-table tfoot td { font-weight: 600; border-bottom: 0; }
+
+@media (max-width: 575.98px) {
+    .gd-chart-body { flex-direction: column; align-items: stretch; }
+    .gd-chart[data-type=donut] .gd-chart-canvas { flex-basis: auto; height: 200px; }
+    .gd-chart-canvas { height: 230px; }
+    .gd-chart-filter .form-select { min-width: 0; flex: 1 1 100%; }
+    .gd-chart-filter input[type=month] { flex: 1 1 0; width: auto; min-width: 0; font-size: .8rem; padding-left: .5rem; padding-right: .4rem; }
+    .gd-chart-sub { margin-left: 0; }
+}

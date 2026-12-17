@@ -14,7 +14,7 @@ use yii\bootstrap5\Html;
 use yii\helpers\Url;
 
 $this->title = 'Company Settings';
-$tab = in_array($tab, ['company', 'branding', 'email', 'whatsapp'], true) ? $tab : 'company';
+$tab = in_array($tab, ['company', 'branding', 'email', 'whatsapp', 'dashboard'], true) ? $tab : 'company';
 
 // Current value: what was just typed (after an error), else the effective setting.
 $val = static function (string $key, string $companyField = null) use ($post) {
@@ -47,6 +47,7 @@ $waOn        = \backend\components\WhatsApp::isConfigured();
 $waHasToken  = Settings::has('wa.accessToken');
 $waHasSecret = Settings::has('wa.appSecret');
 $waWebhook   = Url::to(['/whatsapp-webhook/index'], true);
+$showSetup   = $post !== null ? !empty($post['dashboard_setupChecklist']) : Settings::get('dashboard.setupChecklist') === '1';
 $waIsLocal   = (bool)preg_match('#^https?://(localhost|127\.|192\.168\.|10\.)#', $waWebhook);
 ?>
 <style>
@@ -55,6 +56,8 @@ $waIsLocal   = (bool)preg_match('#^https?://(localhost|127\.|192\.168\.|10\.)#',
 .cs-card{background:#fff;border:1px solid var(--app-border);border-radius:12px;box-shadow:var(--app-shadow)}
 .cs-section{font-size:.72rem;text-transform:uppercase;letter-spacing:.07em;color:var(--app-text-muted);font-weight:700;margin:1.25rem 0 .6rem}
 .cs-section:first-child{margin-top:0}
+.cs-switch{border:1px solid var(--app-border);border-radius:10px;padding:.65rem .85rem;background:#fcfcfd}
+.cs-switch .form-check-label{font-weight:500}
 .cs-img{border:1px dashed var(--app-border);border-radius:10px;background:#f8fafc;display:flex;align-items:center;justify-content:center;padding:1rem;min-height:120px}
 .cs-img img{max-height:90px;max-width:100%}
 .cs-status{display:inline-flex;align-items:center;gap:.4rem;font-size:.78rem;font-weight:600;padding:.2rem .65rem;border-radius:999px}
@@ -80,7 +83,7 @@ $waIsLocal   = (bool)preg_match('#^https?://(localhost|127\.|192\.168\.|10\.)#',
     <?php endif; ?>
 
     <ul class="nav nav-tabs cs-tabs mb-3" role="tablist">
-        <?php foreach (['company' => ['fas fa-building', 'Company details'], 'branding' => ['fas fa-image', 'Logo & letterhead'], 'email' => ['fas fa-envelope', 'Email (SMTP)'], 'whatsapp' => ['fab fa-whatsapp', 'WhatsApp']] as $key => [$icon, $label]): ?>
+        <?php foreach (['company' => ['fas fa-building', 'Company details'], 'branding' => ['fas fa-image', 'Logo & letterhead'], 'email' => ['fas fa-envelope', 'Email (SMTP)'], 'whatsapp' => ['fab fa-whatsapp', 'WhatsApp'], 'dashboard' => ['fas fa-chart-pie', 'Dashboard']] as $key => [$icon, $label]): ?>
         <li class="nav-item" role="presentation">
             <button class="nav-link <?= $tab === $key ? 'active' : '' ?>" data-bs-toggle="tab" data-bs-target="#cs-<?= $key ?>" type="button" role="tab" data-tab="<?= $key ?>">
                 <i class="<?= $icon ?> me-1"></i><?= $label ?>
@@ -124,6 +127,46 @@ $waIsLocal   = (bool)preg_match('#^https?://(localhost|127\.|192\.168\.|10\.)#',
                         <div class="col-md-4"><?= $input('company.phone', 'Phone', ['company' => 'phone', 'type' => 'tel', 'placeholder' => '+91 98765 43210']) ?></div>
                         <div class="col-md-4"><?= $input('company.email', 'Company email', ['company' => 'email', 'type' => 'email', 'placeholder' => 'info@yourcompany.com']) ?></div>
                         <div class="col-md-4"><?= $input('company.website', 'Website', ['company' => 'website', 'placeholder' => 'www.yourcompany.com']) ?></div>
+                    </div>
+
+                </div>
+            </div>
+
+            <!-- Dashboard: checklist and charts -->
+            <div class="tab-pane fade <?= $tab === 'dashboard' ? 'show active' : '' ?>" id="cs-dashboard" role="tabpanel">
+                <div class="cs-card p-3 p-md-4" style="max-width:900px">
+                    <div class="cs-section">Setup checklist</div>
+                    <input type="hidden" name="S[dashboard_setupChecklist]" value="0">
+                    <div class="cs-switch">
+                        <div class="form-check form-switch mb-0">
+                            <input class="form-check-input" type="checkbox" role="switch" name="S[dashboard_setupChecklist]" value="1" id="s-dashboard-setupChecklist" <?= $showSetup ? 'checked' : '' ?>>
+                            <label class="form-check-label" for="s-dashboard-setupChecklist">&ldquo;Finish setting up&rdquo; checklist</label>
+                        </div>
+                        <div class="form-text mt-0">Lists missing details (bank account, GSTIN, company email) for admins. Off by default.</div>
+                    </div>
+
+                    <div class="d-flex justify-content-between align-items-end mt-4 mb-1">
+                        <div class="cs-section m-0">Charts</div>
+                        <div class="small">
+                            <a href="#" data-charts-all="1">Turn all on</a> · <a href="#" data-charts-all="0">Turn all off</a>
+                        </div>
+                    </div>
+                    <div class="form-text mt-0 mb-2">Each chart shows only to users who may open the module behind it.</div>
+                    <div class="row g-2">
+                        <?php foreach (\backend\components\GdCharts::CHARTS as $ck => [$cTitle, $cText]):
+                            $field = 'dashboard_chart_' . $ck;
+                            $on = $post !== null ? !empty($post[$field]) : \backend\components\GdCharts::enabled($ck); ?>
+                        <div class="col-md-6">
+                            <div class="cs-switch h-100">
+                                <input type="hidden" name="S[<?= $field ?>]" value="0">
+                                <div class="form-check form-switch mb-0">
+                                    <input class="form-check-input" type="checkbox" role="switch" name="S[<?= $field ?>]" value="1" id="s-<?= $field ?>" data-chart-switch <?= $on ? 'checked' : '' ?>>
+                                    <label class="form-check-label" for="s-<?= $field ?>"><?= Html::encode($cTitle) ?></label>
+                                </div>
+                                <div class="form-text mt-0"><?= Html::encode($cText) ?></div>
+                            </div>
+                        </div>
+                        <?php endforeach; ?>
                     </div>
                 </div>
             </div>
@@ -322,6 +365,13 @@ $this->registerJs(<<<'JS'
     // Remember the open tab so Save returns to it.
     document.querySelectorAll('.cs-tabs [data-tab]').forEach(function (b) {
         b.addEventListener('shown.bs.tab', function () { document.getElementById('cs-tab').value = b.dataset.tab; });
+    });
+    // Dashboard tab: switch every chart on or off at once (saved with Save settings).
+    document.querySelectorAll('[data-charts-all]').forEach(function (a) {
+        a.addEventListener('click', function (e) {
+            e.preventDefault();
+            document.querySelectorAll('[data-chart-switch]').forEach(function (s) { s.checked = a.dataset.chartsAll === '1'; });
+        });
     });
     // Live preview of a chosen logo / letterhead.
     document.querySelectorAll('input[type=file][data-preview]').forEach(function (inp) {

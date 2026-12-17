@@ -1124,7 +1124,8 @@ class LeadController extends Controller
         try {
             $lead->save(false);
 
-            $followUp = new LeadFollowers([
+            // No next follow-up given: the lead is saved without one (it shows under "No follow-up").
+            $followUp = !$lead->meeting_reported_date ? null : new LeadFollowers([
                 'lead_id'         => $lead->id,
                 'follow_up_date'  => date('Y-m-d', strtotime($lead->meeting_reported_date)),
                 'follow_up_time'  => date('H:i:s', strtotime($lead->meeting_reported_date)),
@@ -1139,7 +1140,7 @@ class LeadController extends Controller
                 'read_status'     => LeadFollowers::READ_UNREAD,
                 'status'          => 1,
             ]);
-            if (!$followUp->save()) {
+            if ($followUp && !$followUp->save()) {
                 throw new \RuntimeException('Follow-up: ' . implode(' ', $followUp->getFirstErrors()));
             }
             $tx->commit();

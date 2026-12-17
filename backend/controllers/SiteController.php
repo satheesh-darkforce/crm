@@ -88,7 +88,7 @@ class SiteController extends BaseController
         return $this->asJson(['groups' => \backend\components\GlobalSearch::run(is_string($q) ? $q : '')]);
     }
 
-    public function actionIndex(): string
+    public function actionIndex(): string|\yii\web\Response
     {
         /** @var User $user */
         $user = Yii::$app->user->identity;
@@ -97,8 +97,20 @@ class SiteController extends BaseController
         // Green Divine mode: a sales dashboard (leads, quotations, invoices) instead of
         // the IT one (domains, AMC, developer tasks). See HIDDEN_MODULES.md.
         if (\backend\components\Crm::simple()) {
-            $period = \backend\components\GdDashboard::period(Yii::$app->request->get('period'));
-            return $this->render('index-gd', \backend\components\GdDashboard::data($period) + ['user' => $user]);
+            $req = Yii::$app->request;
+            // Month-range filter of a dashboard chart: ?chart=invoiceMonth&from=2026-01&to=2026-12 → JSON.
+            $chart = $req->get('chart');
+            if (in_array($chart, ['invoiceMonth', 'quoteMonth'], true)) {
+                $C = \backend\components\GdCharts::class;
+                if (!$C::enabled($chart) || !$C::allowed($chart)) {
+                    throw new \yii\web\ForbiddenHttpException('You do not have permission to see this chart.');
+                }
+                [$from, $to] = $C::range(is_string($req->get('from')) ? $req->get('from') : null, is_string($req->get('to')) ? $req->get('to') : null);
+                return $this->asJson($chart === 'invoiceMonth' ? $C::invoiceMonth($from, $to) : $C::quoteMonth($from, $to));
+            }
+            $period = \backend\components\GdDashboard::period($req->get('period'));
+            $data   = \backend\components\GdDashboard::data($period);
+            return $this->render('index-gd', $data + ['user' => $user, 'charts' => \backend\components\GdCharts::all($data['since'])]);
         }
 
         // ── Domain expiry count (30 days) ───────────────────────────────────

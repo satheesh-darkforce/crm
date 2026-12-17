@@ -261,6 +261,14 @@ class SettingsController extends Controller
             $values['company.gstin'] = strtoupper(str_replace(' ', '', $values['company.gstin']));
             $values['company.pan']   = strtoupper(str_replace(' ', '', $values['company.pan']));
             $errors = $this->validateCompany($values);
+            // Dashboard: the admin "Finish setting up" checklist is hidden unless switched on.
+            $values['dashboard.setupChecklist'] = !empty($post['dashboard_setupChecklist']) ? '1' : '0';
+            // Dashboard charts: on unless switched off (only saved when the Dashboard tab was on the page).
+            foreach (array_keys(\backend\components\GdCharts::CHARTS) as $chart) {
+                if (array_key_exists('dashboard_chart_' . $chart, $post)) {
+                    $values['dashboard.chart.' . $chart] = !empty($post['dashboard_chart_' . $chart]) ? '1' : '0';
+                }
+            }
 
             // App password: blank = keep the saved one; "remove" clears it.
             if (!empty($post['smtp_password_clear'])) {

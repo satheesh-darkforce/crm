@@ -19,9 +19,9 @@ use yii\helpers\Url;
  */
 class LeadMailer
 {
-    public static function sendAssigned(Lead $lead, LeadFollowers $followUp): void
+    public static function sendAssigned(Lead $lead, ?LeadFollowers $followUp): void
     {
-        $assigned = (int)$followUp->assigned_to;
+        $assigned = (int)($followUp ? $followUp->assigned_to : $lead->assigned_to);
         if (!$assigned || $assigned === (int)Yii::$app->user->id) {
             return; // nothing to notify when you assign the lead to yourself
         }
@@ -40,15 +40,15 @@ class LeadMailer
             'Email'          => $lead->email,
             'Contact Person' => $lead->contact_person_name,
             'Project'        => $lead->title,
-            'Subject'        => $followUp->subject,
-            'Follow Up'      => $followUp->getScheduledLabel(),
-            'Mode'           => Lead::modeLabel($followUp->mode),
+            'Subject'        => $followUp ? $followUp->subject : $lead->subject,
+            'Follow Up'      => $followUp ? $followUp->getScheduledLabel() : 'Not scheduled',
+            'Mode'           => Lead::modeLabel($followUp ? $followUp->mode : $lead->mode),
         ];
         $body = '<p>Hi ' . Html::encode($name) . ',</p><p>A lead has been assigned to you.</p><table cellpadding="4">';
         foreach ($rows as $label => $value) {
             $body .= '<tr><td><b>' . $label . '</b></td><td>:</td><td>' . Html::encode($value ?: '-') . '</td></tr>';
         }
-        $body .= '<tr><td><b>Description</b></td><td>:</td><td>' . Lead::renderRichText($followUp->description) . '</td></tr></table>';
+        $body .= '<tr><td><b>Description</b></td><td>:</td><td>' . Lead::renderRichText($followUp ? $followUp->description : $lead->description) . '</td></tr></table>';
         $body .= '<p>' . Html::a('Open the lead', Url::to(['/lead/view', 'id' => $lead->id], true)) . '</p>';
 
         try {
