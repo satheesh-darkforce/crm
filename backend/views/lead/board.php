@@ -92,7 +92,7 @@ $route      = $isProject ? 'projects' : 'board';
                 <div class="lb-search">
                     <i class="fas fa-search" aria-hidden="true"></i>
                     <input type="search" name="q" value="<?= Html::encode($filters['q']) ?>" maxlength="100"
-                           class="form-control form-control-sm" placeholder="Project name" aria-label="Search project">
+                           class="form-control form-control-sm" placeholder="Client or project" aria-label="Search by client or project name">
                 </div>
 
                 <?php if (!$isProject): ?>
@@ -146,17 +146,18 @@ $route      = $isProject ? 'projects' : 'board';
                             $state   = ($isProject || $isClosedCol) ? '' : Lead::followUpState($lead->meeting_reported_date);
                             $value   = (float)$lead->lead_value;
                             $project = $lead->getProjectLabel();
+                            $client  = trim((string)$lead->client_name) ?: $project;   // cards are named by the client
                             ?>
                             <article class="lb-card<?= $state ? ' fu-' . $state : '' ?>" data-id="<?= $lead->id ?>" data-stage="<?= $key ?>"
-                                     data-value="<?= $value ?>" data-name="<?= Html::encode($project) ?>" <?= $next ? 'draggable="true"' : '' ?>>
+                                     data-value="<?= $value ?>" data-name="<?= Html::encode($client) ?>" <?= $next ? 'draggable="true"' : '' ?>>
                                 <div class="lb-card-top">
-                                    <div class="lb-card-name" title="<?= Html::encode($project) ?>">
-                                        <i class="fas fa-diagram-project me-1 lb-proj-icon" aria-hidden="true"></i>
-                                        <?= $canView ? Html::a(Html::encode($project), ['view', 'id' => $lead->id]) : Html::encode($project) ?>
+                                    <div class="lb-card-name" title="<?= Html::encode($client . ($project !== $client ? ' — ' . $project : '')) ?>">
+                                        <i class="fas fa-user-tie me-1 lb-proj-icon" aria-hidden="true"></i>
+                                        <?= $canView ? Html::a(Html::encode($client), ['view', 'id' => $lead->id]) : Html::encode($client) ?>
                                     </div>
                                     <div class="dropdown ms-auto">
                                         <button class="lb-card-menu" type="button" data-bs-toggle="dropdown" data-bs-popper-config='{"strategy":"fixed"}'
-                                                aria-expanded="false" aria-label="Actions for <?= Html::encode($project) ?>">&#8942;</button>
+                                                aria-expanded="false" aria-label="Actions for <?= Html::encode($client) ?>">&#8942;</button>
                                         <ul class="dropdown-menu dropdown-menu-end shadow-sm">
                                             <?php if ($canView): ?>
                                                 <li><?= Html::a('<i class="fas fa-eye me-2"></i>View', ['view', 'id' => $lead->id], ['class' => 'dropdown-item', 'encode' => false]) ?></li>

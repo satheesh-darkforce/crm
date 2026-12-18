@@ -637,3 +637,17 @@ div.error-block {
     border-bottom: 1px solid var(--app-border-soft);
     margin-bottom: .9rem !important;
 }
+
+/* ---- Slim scrollbars, app-wide ---------------------------------------- */
+@supports not selector(::-webkit-scrollbar) {
+    * { scrollbar-width: thin; scrollbar-color: #cfd5de transparent; }
+}
+*::-webkit-scrollbar { width: 6px; height: 6px; }
+*::-webkit-scrollbar-track { background: transparent; }
+*::-webkit-scrollbar-thumb {
+    background: #cfd5de;
+    border-radius: 10px;
+}
+*::-webkit-scrollbar-thumb:hover { background: #aeb6c2; }
+*::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+*::-webkit-scrollbar-corner { background: transparent; }

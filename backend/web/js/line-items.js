@@ -59,6 +59,30 @@
         $n.removeAttr('class').addClass('li-stock js-li-stock is-' + tone).text(text);
     }
 
+    // Goods keep stock in their own unit: only units that convert to it can be picked
+    // (Kg ⇄ Gram ⇄ Ton, Sq.ft ⇄ Sq.m …). Services and free-text lines take any unit.
+    // The unit already on a saved line stays selectable even if it does not fit: a disabled
+    // option is not posted, and the line must reach the server to be refused with a message.
+    function limitUnits($row, $ed) {
+        var p = $row.data('stockInfo'), tracked = p && p.stock !== null && p.stock !== undefined && p.unit;
+        var $u = $row.find('.js-li-unit');
+        $u.find('option').each(function () {
+            if (this.value) { this.disabled = !!tracked && !this.selected && convQty($ed, 1, this.value, p.unit) === null; }
+        });
+        $u.attr('title', tracked ? 'Stocked in ' + p.unit + ' — only units that convert to ' + p.unit + ' can be used' : null);
+    }
+
+    // Unit changed on a line that has a price: the price was per the old unit, so convert it
+    // (₹500 per Kg → ₹0.50 per Gram) and the amount stays the same for the same quantity.
+    function convertPrice($row, $ed) {
+        var $u = $row.find('.js-li-unit'), cur = $u.val() || '', prev = $row.data('unit') || '';
+        var $p = $row.find('.js-li-price'), f = $ed.data('unit-factors') || {};
+        if (prev && cur && prev !== cur && $p.val() !== '' && f[prev] && f[cur] && f[prev][0] === f[cur][0] && f[prev][1] !== f[cur][1]) {
+            $p.val(r2(num($p.val()) * f[cur][1] / f[prev][1]));
+        }
+        $row.data('unit', cur);
+    }
+
     function taxMode($ed) {
         var sel = $ed.data('tax-mode-input');
         var v = sel ? parseInt($(sel).val(), 10) : NaN;
@@ -104,6 +128,8 @@
             $row.find('.js-li-desc').val(p.name);
             $row.find('.js-li-hsn').val(p.hsn || '');
             if (p.unit) { $row.find('.js-li-unit').val(p.unit).trigger('change.select2'); }
+            limitUnits($row, $ed);
+            $row.data('unit', $row.find('.js-li-unit').val() || '');
             $row.find('.js-li-price').val(p.price === null ? '' : p.price);
             if (p.gst_rate !== null) { $row.find('.js-li-gst').val(String(p.gst_rate)).trigger('change.select2'); }
             var $qty = $row.find('.js-li-qty');
@@ -127,7 +153,9 @@
                 width: '100%',
                 dropdownAutoWidth: true,
                 placeholder: isUnit ? 'Unit' : 'GST',
-                minimumResultsForSearch: isUnit ? 6 : Infinity
+                minimumResultsForSearch: isUnit ? 6 : Infinity,
+                // Units that do not convert to the product's stock unit are disabled (limitUnits) — leave them out of the list.
+                templateResult: function (item) { return item.element && item.element.disabled ? null : item.text; }
             });
         });
     }
@@ -145,8 +173,9 @@
         $ed.find('[data-line]').each(function (i) {
             var $r = $(this);
             $r.find('.li-index').text(i + 1);
-            var qty = num($r.find('.js-li-qty').val()), price = num($r.find('.js-li-price').val());
-            var disc = Math.min(100, Math.max(0, num($r.find('.js-li-disc').val())));
+            // Same rounding as the server (LineItems::read): qty 3 decimals, price and discount 2.
+            var qty = Math.round(num($r.find('.js-li-qty').val()) * 1000) / 1000, price = r2(num($r.find('.js-li-price').val()));
+            var disc = r2(Math.min(100, Math.max(0, num($r.find('.js-li-disc').val()))));
             var rate = mode === TAX_NONE ? 0 : num($r.find('.js-li-gst').val());
             var gross = r2(qty * price), dAmt = r2(gross * disc / 100), taxable = r2(gross - dAmt), gst = r2(taxable * rate / 100);
             var filled = qty > 0 || price > 0;
@@ -202,11 +231,13 @@
         $ed.find('[data-line]').each(function () {
             var $r = $(this);
             if ($r.attr('data-stock')) { try { $r.data('stockInfo', JSON.parse($r.attr('data-stock'))); } catch (e) { /* ignore */ } }
+            $r.data('unit', $r.find('.js-li-unit').val() || '');
+            limitUnits($r, $ed);
             initProduct($r, $ed); initPickers($r); stepFor($r, $ed); stockNote($r);
         });
         $ed.on('input change', '.js-li-qty', function () { stockNote($(this).closest('[data-line]')); });
         $ed.on('input change', '.js-li-qty, .js-li-price, .js-li-disc, .js-li-gst', function () { recalc($ed); });
-        $ed.on('change', '.js-li-unit', function () { var $r = $(this).closest('[data-line]'); stepFor($r, $ed); recalc($ed); stockNote($r); });
+        $ed.on('change', '.js-li-unit', function () { var $r = $(this).closest('[data-line]'); convertPrice($r, $ed); limitUnits($r, $ed); stepFor($r, $ed); recalc($ed); stockNote($r); });
         $ed.on('click', '.js-li-add', function () { addRow($ed, true); });
         $ed.on('click', '.js-li-remove', function () {
             var $rows = $ed.find('[data-line]');
@@ -216,7 +247,8 @@
                 $row.find('.js-li-product').val(null).trigger('change');
                 $row.find('.js-li-unit').val('').trigger('change.select2');
                 $row.find('.js-li-gst').val('18').trigger('change.select2');
-                $row.removeData('stockInfo').removeAttr('data-stock');
+                $row.removeData('stockInfo').removeAttr('data-stock').data('unit', '');
+                limitUnits($row, $ed);
                 stockNote($row);
                 stepFor($row, $ed);
             } else {

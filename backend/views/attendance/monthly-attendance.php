@@ -61,7 +61,6 @@ $leaveLabel = [
     max-height: 583px;
     overflow-x: auto;
     overflow-y: auto;
-    scrollbar-width: thin;
     border: 1px solid #ddd;
     background: #fff;
     border-radius: 4px;

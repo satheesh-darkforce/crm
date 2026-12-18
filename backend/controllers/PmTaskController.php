@@ -408,9 +408,15 @@ class PmTaskController extends Controller
      * AJAX: complete a task (only if all sub-tasks are complete).
      * GET: taskid
      */
-    public function actionCompleteTask(): string
+    public function actionCompleteTask(): string|\yii\web\Response
     {
+        if (!Yii::$app->request->isPost) {
+            throw new \yii\web\MethodNotAllowedHttpException('Use the Complete Task button.');
+        }
         $taskId    = (int)Yii::$app->request->get('taskid');
+        if (!PmTask::find()->where(['id' => $taskId, 'status' => 1])->exists()) {
+            throw new \yii\web\NotFoundHttpException('Task not found.');
+        }
         $total     = PmTask::find()->where(['parent_id' => $taskId, 'status' => 1])->count();
         $completed = PmTask::find()->where(['parent_id' => $taskId, 'status' => 1, 'task_status' => PmTask::STATUS_COMPLETED])->count();
 
@@ -419,21 +425,36 @@ class PmTaskController extends Controller
                 ['task_status' => PmTask::STATUS_COMPLETED, 'completed_date' => date('Y-m-d H:i:s')],
                 ['id' => $taskId]
             );
-            return 'Your Task Completed Successfully';
+            return $this->pmTaskDone($taskId, true, 'Task completed.');
         }
 
-        return 'Task Completed Failed By Uncompleting Sub Tasks';
+        return $this->pmTaskDone($taskId, false, 'The task cannot be completed while it has unfinished sub-tasks.');
+    }
+
+    /** Ajax callers get the message as text; the task page goes back to the task with a flash. */
+    private function pmTaskDone(int $taskId, bool $ok, string $msg): string|\yii\web\Response
+    {
+        if (Yii::$app->request->isAjax) {
+            return $msg;
+        }
+        Yii::$app->session->setFlash($ok ? 'success' : 'error', $msg);
+        return $this->redirect(['view', 'id' => $taskId]);
     }
 
     /**
      * AJAX: accept a task.
      * GET: taskid
      */
-    public function actionTaskAccept(): string
+    public function actionTaskAccept(): string|\yii\web\Response
     {
+        if (!Yii::$app->request->isPost) {
+            throw new \yii\web\MethodNotAllowedHttpException('Use the Accept Task button.');
+        }
         $taskId = (int)Yii::$app->request->get('taskid');
-        PmTask::updateAll(['task_status' => PmTask::STATUS_ACCEPTED], ['id' => $taskId]);
-        return 'Your Task Accepted Successfully';
+        if (!PmTask::updateAll(['task_status' => PmTask::STATUS_ACCEPTED], ['id' => $taskId, 'status' => 1])) {
+            throw new \yii\web\NotFoundHttpException('Task not found.');
+        }
+        return $this->pmTaskDone($taskId, true, 'Task accepted.');
     }
 
     /**

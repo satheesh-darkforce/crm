@@ -10,3 +10,6 @@ defined('CRM_BASE_URL') or define('CRM_BASE_URL', !empty($_SERVER['CRM_SHARE']) 
 
 // Override @web so asset URLs use the clean base path (without backend/web/)
 Yii::setAlias('@web', CRM_BASE_URL);
+
+// Html helper with safe text inputs for list values (see the file).
+Yii::$classMap['yii\\helpers\\Html'] = __DIR__ . '/../components/overrides/Html.php';

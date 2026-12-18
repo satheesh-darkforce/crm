@@ -23,6 +23,33 @@ class ErrorHandler extends \yii\web\ErrorHandler
     /** @var string view file rendered for connection failures */
     public $dbErrorView = '@backend/views/site/db-error.php';
 
+    /**
+     * A field posted in the wrong shape (a list where text is expected: name[]=x) makes
+     * string code fail with "Array to string conversion" or "array given". That is bad
+     * input, not a server fault: answer 400 with a plain message instead of a 500 page.
+     * The original error is still logged (as a warning) in case it is a real bug.
+     */
+    public function handleException($exception)
+    {
+        if ($this->isMalformedInput($exception)) {
+            Yii::warning('Malformed input: ' . get_class($exception) . ': ' . $exception->getMessage()
+                . ' at ' . $exception->getFile() . ':' . $exception->getLine(), __METHOD__);
+            $exception = new \yii\web\BadRequestHttpException(
+                'Some of the submitted fields were in the wrong format. Reload the page and try again.', 0, $exception);
+        }
+        parent::handleException($exception);
+    }
+
+    protected function isMalformedInput($exception): bool
+    {
+        if (!Yii::$app || !Yii::$app->has('request') || !Yii::$app->getRequest() instanceof \yii\web\Request) {
+            return false;
+        }
+        $msg = $exception->getMessage();
+        return ($exception instanceof \TypeError && str_contains($msg, 'array given'))
+            || ($exception instanceof \yii\base\ErrorException && str_contains($msg, 'Array to string conversion'));
+    }
+
     protected function renderException($exception)
     {
         if (!$this->isDbConnectionError($exception)) {

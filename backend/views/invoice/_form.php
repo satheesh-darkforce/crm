@@ -74,6 +74,12 @@ if ($isNew && !$invoice->bank_id) {
                     <tr><th scope="row">Client type</th><td><?= Html::encode($clientTypeLabel) ?></td></tr>
                     <tr><th scope="row">GSTIN</th><td class="mono"><?= $client->gst_no ? Html::encode($client->gst_no) : (\backend\components\Crm::simple() ? '<span class="ui-pill plain" title="The invoice is issued without a GSTIN (B2C)">Not registered (B2C)</span>' : '<span class="ui-pill tone-warning plain">Not set</span>') ?></td></tr>
                     <tr><th scope="row">Tax exemption</th><td><?= $client->tax_exemption == 1 ? 'Yes — ' . Html::encode($client->tax_exemption_reason) : 'No' ?></td></tr>
+                    <?php if (!empty($useLines) && isset($taxMode)): ?>
+                        <tr><th scope="row">GST type</th><td><?= Html::encode(\backend\components\LineItems::taxModeOptions()[(int)$taxMode] ?? '') ?>
+                            <?php if ($invoice->quotation_id && (int)$taxMode !== \backend\components\LineItems::taxModeFor($client)): ?>
+                                <div class="small text-muted">As on the quotation — the site is in <?= (int)$taxMode === \backend\components\LineItems::TAX_INTER ? 'another' : 'the same' ?> state.</div>
+                            <?php endif; ?></td></tr>
+                    <?php endif; ?>
                     <tr><th scope="row">Address</th><td><?= nl2br(Html::encode($client->address)) ?></td></tr>
                     <?php if ((int)$client->client_type === 3 && $lutArn): ?>
                         <tr><th scope="row">LUT ARN</th><td class="mono"><?= Html::encode($lutArn) ?></td></tr>
@@ -163,7 +169,7 @@ if ($isNew && !$invoice->bank_id) {
         <?= $this->render('@backend/views/_ui/_line_items', [
             'name'    => 'InvoiceItems',
             'lines'   => $lines,
-            'taxMode' => \backend\components\LineItems::taxModeFor($client),
+            'taxMode' => $taxMode ?? \backend\components\LineItems::taxModeFor($client),
             'errors'  => $lineErrors,
         ]) ?>
     <?php else: ?>

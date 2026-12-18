@@ -528,6 +528,16 @@ class LeadController extends Controller
             Yii::$app->session->setFlash('error', 'Reopen this lead before sending a quotation.');
             return $this->redirect(['view', 'id' => $id]);
         }
+        // Creating the client is a change: only on POST (the lead page's button). A plain link
+        // (dashboard suggestion, browser prefetch) goes straight on only if the client exists already.
+        if (!Yii::$app->request->isPost) {
+            $linked = $lead->client_id ? \backend\models\ClientModel::findOne(['id' => $lead->client_id, 'status' => 1]) : null;
+            if ($linked) {
+                return $this->redirect(['/client-quotation/create', 'id' => $linked->id, 'lead_id' => $lead->id]);
+            }
+            Yii::$app->session->setFlash('info', 'Check the lead details, then press "Create quotation" — it adds this lead as a client and opens the quotation.');
+            return $this->redirect(['view', 'id' => $id]);
+        }
         [$client, $created, $errors] = \backend\components\SalesFlow::clientForLead($lead);
         if (!$client) {
             Yii::$app->session->setFlash('error', 'Could not create the client from this lead: ' . implode(' ', $errors) . ' Fix the lead details and try again.');

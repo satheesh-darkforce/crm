@@ -120,7 +120,6 @@ a:hover { color: var(--gd-primary-hover); }
     z-index: 1040;
     transition: width .25s ease;
     box-shadow: 0 0 21px rgba(89, 102, 122, .1);
-    scrollbar-width: thin;
 }
 #sidebar::-webkit-scrollbar { width: 5px; }
 #sidebar::-webkit-scrollbar-thumb { background: #dfe3ea; border-radius: 3px; }

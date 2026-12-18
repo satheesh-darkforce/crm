@@ -231,6 +231,7 @@ $menus = [
             ['menu_name' => 'Cancel',           'menu_path' => 'client-quotation/cancel'         ],
             ['menu_name' => 'Edit',              'menu_path' => 'client-quotation/update'     ],
             ['menu_name' => 'Convert to invoice', 'menu_path' => 'client-quotation/create-invoice'],
+            ['menu_name' => 'Convert to proforma', 'menu_path' => 'client-quotation/create-proforma'],
         ],
     ],
     [

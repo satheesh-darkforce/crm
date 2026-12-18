@@ -220,7 +220,7 @@ class Product extends ActiveRecord
         $changed = fn(string $attr) => fn($m) => $m->isNewRecord || (string)$m->getOldAttribute($attr) !== (string)$m->$attr;
         return [
             [['item_name', 'product_code', 'hsn_code', 'units', 'short_description', 'description'], 'trim'],
-            [['units'], 'filter', 'filter' => fn($v) => self::normaliseUnit($v)],
+            [['units'], 'filter', 'filter' => fn($v) => is_scalar($v) || $v === null ? self::normaliseUnit($v === null ? null : (string)$v) : $v],
             [['product_code'], 'filter', 'filter' => fn($v) => $v === null || $v === '' ? null : strtoupper($v)],
             [['item_name', 'item_type', 'category_id', 'units'], 'required'],
             [['item_name'], 'string', 'max' => 255],
@@ -245,6 +245,7 @@ class Product extends ActiveRecord
             [['is_active'], 'default', 'value' => 1],
             [['sale_price', 'mrp'], 'number', 'min' => 0, 'max' => 99999999.99],
             [['sale_price', 'mrp'], 'filter', 'filter' => fn($v) => $v === '' ? null : $v],
+            [['sale_price', 'mrp'], 'match', 'pattern' => '/^\d+(\.\d{1,2})?$/', 'message' => 'Use at most 2 decimals (paise), e.g. 55.50.'],
             [['sale_price'], 'required', 'when' => fn($m) => !(int)$m->price_on_request,
                 'whenClient' => "function(){ return !$('#product-price_on_request').is(':checked'); }", 'message' => 'Enter the price for one unit, or mark the item as "price on request".'],
             [['mrp'], 'compare', 'compareAttribute' => 'sale_price', 'operator' => '>=', 'type' => 'number', 'skipOnEmpty' => true,
@@ -255,6 +256,7 @@ class Product extends ActiveRecord
             [['min_stock', 'openingStock'], 'number', 'min' => 0, 'max' => 999999999],
             [['min_stock', 'openingStock'], 'validateStockQty'],
             [['units'], 'validateStockUnit', 'when' => fn($m) => !$m->isNewRecord],
+            [['units'], 'validateGoodsUnit', 'when' => fn($m) => $changed('units')($m) || $changed('item_type')($m)],
             [['featureList', 'specList'], 'safe'],
             [['featureList'], 'validateFeatures'],
             [['specList'], 'validateSpecs'],
@@ -320,6 +322,14 @@ class Product extends ActiveRecord
             $this->addError($attr, 'Stock is kept in ' . $oldUnit . ' (' . $held . ' on hand' . ($reserved > 0 ? ', ' . \backend\components\Stock::fmtUnit($reserved, $oldUnit) . ' awaiting dispatch' : '')
                 . '). It can only change to ' . ($same ? 'a unit of the same kind (' . implode(', ', $same) . ')' : 'the same unit')
                 . ', or set the stock to 0 first.');
+        }
+    }
+
+    /** Goods keep stock, so they need a unit stock can be counted or measured in — not Job, Visit, Hour, Month … */
+    public function validateGoodsUnit(string $attr): void
+    {
+        if ((int)$this->item_type === self::TYPE_PRODUCT && self::unitGroupOf($this->units) === 'service') {
+            $this->addError($attr, $this->units . ' is a service unit. Goods are sold by count, area, length, weight or volume (Nos, Sq.ft, Mtr, Kg …) — or set the type to Service.');
         }
     }
 

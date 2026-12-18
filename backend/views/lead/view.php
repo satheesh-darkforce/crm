@@ -66,7 +66,8 @@ $row = function (string $label, $value, bool $raw = false) {
             <?php endif; ?>
             <?php if ($ls !== Lead::LEAD_STATUS_DROPPED && UserAccess::checkAccess('lead/create-quotation')): ?>
                 <?= Html::a('<i class="fas fa-file-signature me-1"></i>' . ($lead->getQuotations()->exists() ? 'New quotation' : 'Create quotation'), ['create-quotation', 'id' => $lead->id], ['class' => 'btn btn-primary btn-sm', 'encode' => false,
-                    'title' => $lead->client_id ? 'Quote this lead (client already linked)' : 'Creates the client from this lead and opens a quotation with suggested items']) ?>
+                    'title' => $lead->client_id ? 'Quote this lead (client already linked)' : 'Creates the client from this lead and opens a quotation with suggested items',
+                    'data' => ['method' => 'post']]) ?>
             <?php endif; ?>
             <?= Html::a('<i class="fas fa-arrow-left me-1"></i>Back', $backUrl, ['class' => 'btn btn-outline-secondary btn-sm', 'encode' => false]) ?>
         </div>

@@ -682,6 +682,7 @@ class UserAccess
                 'client-quotation/download-latest',
                 'client-quotation/pdf',            // the View page's PDF button (alias of download-latest)
                 'client-quotation/create-invoice', // also needs invoice/create (checked in the action)
+                'client-quotation/create-proforma', // same
             ],
             // Item-based quotes: status changes with edit rights, copies with create rights.
             'client-quotation/update' => ['client-quotation/set-status'],

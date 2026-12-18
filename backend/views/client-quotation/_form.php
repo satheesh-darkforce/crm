@@ -324,11 +324,15 @@ $(function () {
         $('#' + fieldId + '-error').text(message || '');
     }
 
-    function loadClientAddress(clientId) {
+    // setTax: a client was picked — set the GST type from the client (on page load the saved one stays).
+    function loadClientAddress(clientId, setTax) {
         if (!clientId) { $('#clientquotation-address').val('').trigger('change'); return; }
         $.ajax({
             url: '$getaddress', type: 'POST', data: { id: clientId },
-            success: function (r) { $('#clientquotation-address').val(r.address || '').trigger('change'); },
+            success: function (r) {
+                $('#clientquotation-address').val(r.address || '').trigger('change');
+                if (setTax && r.tax_mode) { $('#quote-tax-mode').val(String(r.tax_mode)).trigger('change'); }
+            },
             error: function () {
                 if (window.Swal) Swal.fire({title:'Error', text:'Error fetching address', icon:'error'});
             }
@@ -545,7 +549,7 @@ $(function () {
 
     // Client address + quote number
     $('#clientquotation-client_id').on('change', function () {
-        loadClientAddress($(this).val());
+        loadClientAddress($(this).val(), true);
     });
     $('#clientquotation-quote_for').on('change', updateQuoteNumber);
 

@@ -88,6 +88,19 @@
     $(document).on('change', '#product-units', updateUnit);
     $(function () { updateUnit(); });
 
+    // Goods keep stock: service units (Job, Visit, Hour, Month …) are for services only.
+    function limitUnitsByType() {
+        var $sel = $('#product-units');
+        if (!$sel.length) { return; }
+        var goods = $('#product-item_type').val() === '1';
+        $sel.find('option').each(function () {
+            if (this.value) { this.disabled = goods && $(this).data('group') === 'Service / time'; }
+        });
+        if (goods && $sel.find('option:selected').prop('disabled')) { $sel.val(null).trigger('change'); }
+    }
+    $(document).on('change', '#product-item_type', limitUnitsByType);
+    $(function () { limitUnitsByType(); });
+
     // HSN for products, SAC for services.
     function updateCodeLabel() {
         var service = $('#product-item_type').val() === '2';

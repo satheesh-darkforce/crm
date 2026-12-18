@@ -120,7 +120,7 @@ class Developer extends ActiveRecord
                 'invoice/admin', 'invoice/create', 'invoice/view', 'invoice/addinvoice', 'invoice/confirminvoice', 'invoice/downloadinvoicepdf',
                 'invoice/printinvoice', 'invoice/converttoinvoice', 'invoice/monthlyreport', 'invoice/updatetds', 'invoice/proforma', 'invoice/addproformainvoice',
                 'invoicereceipt/admin', 'invoicereceipt/create', 'invoicereceipt/view', 'invoicereceipt/addreceipt', 'invoicereceipt/downloadinvoicepdf',
-                'client/admin', 'client/view', 'client-quotation/index', 'client-quotation/create-invoice', 'bankdetails/admin', 'bankdetails/view',
+                'client/admin', 'client/view', 'client-quotation/index', 'client-quotation/create-invoice', 'client-quotation/create-proforma', 'bankdetails/admin', 'bankdetails/view',
                 'product/index', 'product/stock-adjust', 'invoice/dispatch',
                 'mail/send', 'mail/index',
             ],

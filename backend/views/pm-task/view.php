@@ -93,10 +93,10 @@ $pri = (int)$task->priority;
                 <!-- Quick actions -->
                 <div class="card-footer bg-white border-top d-flex gap-2 flex-wrap">
                     <?php if ($ts === 1): ?>
-                        <?= Html::a('Accept Task', ['/pm-task/task-accept', 'taskid' => $task->id], ['class' => 'btn btn-info btn-sm']) ?>
+                        <?= Html::a('Accept Task', ['/pm-task/task-accept', 'taskid' => $task->id], ['class' => 'btn btn-info btn-sm', 'data' => ['method' => 'post']]) ?>
                     <?php endif; ?>
                     <?php if ($ts !== 4 && $ts !== 5): ?>
-                        <?= Html::a('Complete Task', ['/pm-task/complete-task', 'taskid' => $task->id], ['class' => 'btn btn-success btn-sm']) ?>
+                        <?= Html::a('Complete Task', ['/pm-task/complete-task', 'taskid' => $task->id], ['class' => 'btn btn-success btn-sm', 'data' => ['method' => 'post', 'confirm' => 'Mark this task as completed?']]) ?>
                     <?php endif; ?>
                 </div>
             </div>

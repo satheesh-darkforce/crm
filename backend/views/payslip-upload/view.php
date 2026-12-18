@@ -42,7 +42,6 @@ if ($actionIdx !== null) { $skipIdx[$actionIdx] = true; }
     border: 1px solid #e5e7eb;
     border-radius: 6px;
     background: #fff;
-    scrollbar-width: thin;
 }
 .payslip-upload-view .csv-table {
     margin: 0;

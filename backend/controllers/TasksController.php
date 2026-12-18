@@ -169,6 +169,9 @@ class TasksController extends Controller
 
     public function actionDelete(int $id): \yii\web\Response
     {
+        if (!Yii::$app->request->isPost) {
+            throw new \yii\web\MethodNotAllowedHttpException('Use the Delete button to delete a task.');
+        }
         $task = $this->findModel($id);
         $task->status = 0;
         $task->save(false);
@@ -181,6 +184,12 @@ class TasksController extends Controller
     public function actionChangeStatus(int $id, int $status): Response
     {
         Yii::$app->response->format = Response::FORMAT_JSON;
+        if (!Yii::$app->request->isPost) {
+            throw new \yii\web\MethodNotAllowedHttpException('POST required.');
+        }
+        if (!in_array($status, [Tasks::STATUS_PENDING, Tasks::STATUS_INPROGRESS, Tasks::STATUS_COMPLETED], true)) {
+            throw new \yii\web\BadRequestHttpException('Unknown task status.');
+        }
         $task = $this->findModel($id);
         $task->task_status = $status;
         $task->save(false);

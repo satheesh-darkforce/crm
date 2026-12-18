@@ -32,8 +32,8 @@ class BankDetail extends ActiveRecord
         return [
             [['acc_name', 'acc_no', 'bank_name', 'branch', 'ifsc', 'swift'], 'trim'],
             // People paste "0341 0900 0177 994" or "sbin0001234".
-            ['acc_no', 'filter', 'filter' => fn($v) => preg_replace('/[\s-]+/', '', (string)$v)],
-            [['ifsc', 'swift'], 'filter', 'filter' => fn($v) => strtoupper(preg_replace('/\s+/', '', (string)$v))],
+            ['acc_no', 'filter', 'filter' => fn($v) => is_array($v) ? $v : preg_replace('/[\s-]+/', '', (string)$v)],
+            [['ifsc', 'swift'], 'filter', 'filter' => fn($v) => is_array($v) ? $v : strtoupper(preg_replace('/\s+/', '', (string)$v))],
             [['acc_name', 'acc_no', 'bank_name', 'branch', 'ifsc', 'swift'], 'required'],
             [['is_default'], 'boolean'],
             [['status'], 'integer'],

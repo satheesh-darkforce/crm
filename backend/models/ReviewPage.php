@@ -41,7 +41,7 @@ class ReviewPage extends ActiveRecord
             [['name', 'slug', 'tagline', 'google_url', 'alert_email', 'services', 'topics'], 'trim'],
             [['name', 'slug'], 'required'],
             [['name'], 'string', 'max' => 150],
-            [['slug'], 'filter', 'filter' => fn($v) => trim(preg_replace('/[^a-z0-9-]+/', '-', strtolower((string) $v)), '-')],
+            [['slug'], 'filter', 'filter' => fn($v) => is_array($v) ? $v : trim(preg_replace('/[^a-z0-9-]+/', '-', strtolower((string) $v)), '-')],
             [['slug'], 'match', 'pattern' => '/^[a-z0-9][a-z0-9-]{1,79}$/', 'message' => 'Link name: letters, numbers and dashes (2–80).'],
             [['slug'], 'unique', 'filter' => ['status' => 1], 'message' => 'That link name is already used by another review page.'],
             [['tagline'], 'string', 'max' => 200],

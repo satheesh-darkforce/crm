@@ -332,6 +332,10 @@ class ProductController extends Controller
             Yii::$app->session->setFlash('error', 'Enter a valid quantity.');
             return $this->redirect($back);
         }
+        if (round((float)$raw, 3) != (float)$raw) {
+            Yii::$app->session->setFlash('error', 'Use at most 3 decimals for the quantity.');
+            return $this->redirect($back);
+        }
         $entered = Product::normaliseUnit(is_scalar($req->post('unit')) ? (string)$req->post('unit') : '') ?: $model->units;
         if (!in_array($entered, Product::convertibleUnits($model->units), true)) {
             Yii::$app->session->setFlash('error', 'Stock of this product is kept in ' . $model->units . '; ' . $entered . ' cannot be converted to it.');

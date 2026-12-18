@@ -440,7 +440,7 @@ class ClientQuotationController extends Controller
         Yii::$app->response->format = Response::FORMAT_JSON;
         $id = (int) Yii::$app->request->post('id');
         $c  = ClientModel::findOne($id);
-        return ['address' => $c->address ?? ''];
+        return ['address' => $c->address ?? '', 'tax_mode' => $c ? LineItems::taxModeFor($c) : null];
     }
 
     // ─────────────────────────────────────────── Quote-By Select2 sources ──
@@ -953,23 +953,44 @@ class ClientQuotationController extends Controller
     /** Accepted quote with items → new invoice pre-filled with the same lines. */
     public function actionCreateInvoice(int $id): Response
     {
+        return $this->convertQuote($id, \backend\models\Invoice::ROLE_TAX_INVOICE);
+    }
+
+    /**
+     * Accepted quote with items → new proforma pre-filled with the same lines.
+     * The proforma is later turned into the tax invoice (same record) from the proforma list.
+     */
+    public function actionCreateProforma(int $id): Response
+    {
+        return $this->convertQuote($id, \backend\models\Invoice::ROLE_PROFORMA);
+    }
+
+    private function convertQuote(int $id, int $role): Response
+    {
         $model = $this->findModel($id);
+        $what  = $role === \backend\models\Invoice::ROLE_PROFORMA ? 'proforma' : 'invoice';
         if (!\common\components\UserAccess::checkAccess('invoice/create')) {
-            throw new \yii\web\ForbiddenHttpException('You do not have permission to create invoices.');
+            throw new \yii\web\ForbiddenHttpException("You do not have permission to create a $what.");
         }
         if ((int)$model->quote_status === ClientQuotation::QS_INVOICED && $model->invoice_id) {
-            Yii::$app->session->setFlash('warning', 'This quotation was already invoiced.');
+            Yii::$app->session->setFlash('warning', $model->hasProforma()
+                ? 'This quotation already has a proforma. Convert that proforma to a tax invoice when you are ready.'
+                : 'This quotation was already invoiced.');
             return $this->redirect(['/invoice/view', 'id' => $model->invoice_id]);
         }
+        if ((int)$model->status === 2) {
+            Yii::$app->session->setFlash('error', "A cancelled quotation cannot be turned into a $what.");
+            return $this->redirect(['view', 'id' => $id]);
+        }
         if (!$model->hasItems()) {
-            Yii::$app->session->setFlash('error', 'Only quotations with items can be turned into an invoice.');
+            Yii::$app->session->setFlash('error', "Only quotations with items can be turned into a $what.");
             return $this->redirect(['view', 'id' => $id]);
         }
         if ((int)$model->quote_status !== ClientQuotation::QS_ACCEPTED) {
-            Yii::$app->session->setFlash('error', 'Mark the quotation Accepted before creating the invoice.');
+            Yii::$app->session->setFlash('error', "Mark the quotation Accepted before creating the $what.");
             return $this->redirect(['view', 'id' => $id]);
         }
-        return $this->redirect(['/invoice/create', 'client_id' => $model->client_id, 'quotation_id' => $model->id, 'invoice_role' => 1]);
+        return $this->redirect(['/invoice/create', 'client_id' => $model->client_id, 'quotation_id' => $model->id, 'invoice_role' => $role]);
     }
 
     /**
@@ -1000,6 +1021,16 @@ class ClientQuotationController extends Controller
             $model->tax_mode = LineItems::taxModeFor($model->client);
         }
         [$lines, $totals, $errors] = LineItems::read(array_values($filled), (int)$model->tax_mode);
+        // GST type must fit the client, or the invoice made from this quote would differ from it:
+        // exempt / international clients have no GST; other clients pay IGST or CGST + SGST.
+        if ($model->client) {
+            $clientNone = LineItems::taxModeFor($model->client) === LineItems::TAX_NONE;
+            if ($clientNone && (int)$model->tax_mode !== LineItems::TAX_NONE) {
+                array_unshift($errors, 'GST type: this client is ' . ((int)$model->client->client_type === ClientModel::TYPE_INTERNATIONAL ? 'international' : 'tax exempt') . ', so pick "No GST".');
+            } elseif (!$clientNone && (int)$model->tax_mode === LineItems::TAX_NONE) {
+                array_unshift($errors, 'GST type: this client is not tax exempt, so pick IGST or CGST + SGST. Mark the client tax exempt first if no GST applies.');
+            }
+        }
         return [$lines, $totals, $errors];
     }
 

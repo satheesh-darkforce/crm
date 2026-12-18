@@ -65,6 +65,7 @@ $isActiveTab = static function ($key) use ($currentStatus) {
 };
 ?>
 <style>
+    .cq-open:hover .fw-semibold { color: var(--bs-primary); text-decoration: underline; }
 .cq-tabs { display:flex; gap:4px; border-bottom:1px solid #e2e8f0; margin-bottom:14px; }
 .cq-tabs a { padding:8px 16px; font-size:.85rem; font-weight:500; color:#64748b; text-decoration:none; border-bottom:2px solid transparent; transition:all .15s; }
 .cq-tabs a:hover { color:#0f172a; }
@@ -153,6 +154,7 @@ $isActiveTab = static function ($key) use ($currentStatus) {
 
     <div class="card border-0 shadow-sm">
       <div style="overflow-x:auto;overflow-y:visible">
+    <?php $canOpen = UserAccess::checkAccess('client-quotation/view'); ?>
     <?= GridView::widget([
         'dataProvider' => $dataProvider,
         'layout' => "{items}<div class='d-flex justify-content-between align-items-center px-3 py-2'><div class='d-none d-sm-block small text-muted'>{summary}</div>{pager}</div>",
@@ -182,8 +184,11 @@ $isActiveTab = static function ($key) use ($currentStatus) {
                 'label' => 'Quote No',
                 'contentOptions' => ['class' => 'nowrap', 'style' => 'white-space:nowrap'],
                 'format' => 'raw',
-                'value' => function ($m) {
-                    return Html::encode($m->quote_no ?: '-');
+                'value' => function ($m) use ($canOpen) {
+                    $no = Html::encode($m->quote_no ?: '-');
+                    return $canOpen
+                        ? Html::a($no, ['view', 'id' => $m->id], ['class' => 'fw-semibold text-decoration-none', 'title' => 'Open quotation', 'data-pjax' => 0])
+                        : $no;
                 },
             ],
             [
@@ -208,11 +213,14 @@ $isActiveTab = static function ($key) use ($currentStatus) {
             [
                 'label' => 'Client / Company',
                 'format' => 'raw',
-                'value' => function ($m) {
+                'value' => function ($m) use ($canOpen) {
                     $clientName  = $m->client->client_name  ?? '-';
                     $companyName = $m->client->company_name ?? '-';
-                    return '<div class="fw-semibold">' . Html::encode($clientName) . '</div>'
+                    $html = '<div class="fw-semibold">' . Html::encode($clientName) . '</div>'
                         . '<div class="small text-muted">' . Html::encode($companyName) . '</div>';
+                    return $canOpen
+                        ? Html::a($html, ['view', 'id' => $m->id], ['class' => 'cq-open d-block text-reset text-decoration-none', 'title' => 'Open quotation', 'data-pjax' => 0])
+                        : $html;
                 },
             ],
             [

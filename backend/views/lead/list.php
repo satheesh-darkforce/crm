@@ -148,7 +148,7 @@ $datePicker = fn(string $name) => DatePicker::widget([
                 <tr>
                     <th style="width:40px">#</th>
                     <th>Project</th>
-                    <th>Subject</th>
+                    <th>Client</th>
                     <?php if ($listType === 'index'): ?>
                         <th>Email &amp; Phone</th>
                     <?php elseif ($listType === 'converted'): ?>
@@ -215,7 +215,12 @@ $datePicker = fn(string $name) => DatePicker::widget([
                             ?>
                             <?php if ($meta): ?><div class="sub"><?= implode(' · ', $meta) ?></div><?php endif; ?>
                         </td>
-                        <td class="wrap" data-label="Subject"><?= Html::encode($lead->getNextSubject() ?: '-') ?></td>
+                        <td class="wrap" data-label="Client">
+                            <span class="fw-semibold"><?= Html::encode($lead->client_name ?: '-') ?></span>
+                            <?php if ($lead->company_name && strcasecmp(trim($lead->company_name), trim((string)$lead->client_name)) !== 0): ?>
+                                <div class="sub"><?= Html::encode($lead->company_name) ?></div>
+                            <?php endif; ?>
+                        </td>
                         <?php if ($listType === 'index'): ?>
                             <td class="small contact" data-label="Contact">
                                 <?php $contact = array_filter([$lead->email, $lead->contact_no]); ?>

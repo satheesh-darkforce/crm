@@ -179,9 +179,16 @@ class ClientQuotation extends ActiveRecord
             self::QS_SENT     => ['Sent', 'accent'],
             self::QS_ACCEPTED => ['Accepted', 'success'],
             self::QS_REJECTED => ['Rejected', 'danger'],
-            self::QS_INVOICED => ['Invoiced', 'success'],
+            self::QS_INVOICED => $this->hasProforma() ? ['Proforma', 'accent'] : ['Invoiced', 'success'],
             default           => ['Draft', 'warning'],
         };
+    }
+
+    /** Linked to a proforma that is not yet a tax invoice. */
+    public function hasProforma(): bool
+    {
+        return (int)$this->quote_status === self::QS_INVOICED && $this->invoice_id
+            && (int)($this->invoice->invoice_role ?? 0) === Invoice::ROLE_PROFORMA;
     }
 
     public function hasItems(): bool

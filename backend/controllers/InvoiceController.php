@@ -1751,7 +1751,7 @@ class InvoiceController extends Controller
                 $errors[] = "Line $n: quantity must be more than 0 and the rate cannot be negative.";
             } elseif ($amount <= 0) {
                 $errors[] = "Line $n: the amount must be more than 0.";
-            } elseif ($amount > 9999999999) {
+            } elseif ($amount > LineItems::MAX_AMOUNT) {
                 $errors[] = "Line $n: the amount is too large.";
             }
             if (mb_strlen($row['hsn_sac']) > 255 || mb_strlen($row['model']) > 255) {
@@ -1766,6 +1766,9 @@ class InvoiceController extends Controller
         }
         if (count($items) > self::MAX_ITEMS) {
             $errors[] = 'An invoice can have at most ' . self::MAX_ITEMS . ' line items.';
+        }
+        if ($sum > LineItems::MAX_AMOUNT) {
+            $errors[] = 'The total is too large: one invoice can be at most 99,999,999.99. Split it into two.';
         }
         return [$items, round($sum, 2), $errors];
     }
@@ -1846,7 +1849,7 @@ class InvoiceController extends Controller
                 $lines = array_map(fn(ClientQuotationItem $i) => $i->toLine(), $q->items);
             }
         }
-        return ['useLines' => $useLines, 'lines' => $lines, 'lineErrors' => $useLines ? $errors : []];
+        return ['useLines' => $useLines, 'lines' => $lines, 'lineErrors' => $useLines ? $errors : [], 'taxMode' => $this->taxModeOf($invoice, $client)];
     }
 
     /**
@@ -1863,7 +1866,12 @@ class InvoiceController extends Controller
             [$items, $total, $errors] = $this->readItems($post, (float)$invoice->transaction_charge_percent);
             return [$items, $total, $errors, null];
         }
-        $mode = $client ? LineItems::taxModeFor($client) : LineItems::TAX_INTRA;
+        $mode = $this->taxModeOf($invoice, $client);
+        // Domestic invoices print IGST or CGST + SGST from invoice_type: keep it in step with the GST used.
+        if ($client && in_array((int)$client->client_type, [ClientModel::TYPE_INTERSTATE, ClientModel::TYPE_INTRASTATE], true)
+            && in_array($mode, [LineItems::TAX_INTRA, LineItems::TAX_INTER], true)) {
+            $invoice->invoice_type = $mode === LineItems::TAX_INTER ? ClientModel::TYPE_INTERSTATE : ClientModel::TYPE_INTRASTATE;
+        }
         [$lines, $totals, $errors] = LineItems::read($post['InvoiceItems'], $mode);
         $items = array_map(fn(array $l) => [
             'particulars' => $l['description'], 'hsn_sac' => (string)$l['hsn_sac'], 'model' => '',
@@ -1872,6 +1880,23 @@ class InvoiceController extends Controller
             'gst_rate' => $mode === LineItems::TAX_NONE ? 0.0 : $l['gst_rate'], 'gst_amount' => $l['gst_amount'],
         ], $lines);
         return [$items, $totals['taxable_total'], $errors, $totals];
+    }
+
+    /**
+     * GST type of the invoice lines. From the client (other state → IGST, same state → CGST + SGST,
+     * exempt / international → none) — except that an invoice raised from a quotation keeps the
+     * quotation's choice between IGST and CGST + SGST (the site may be in another state), so the
+     * invoice total always matches the accepted quote.
+     */
+    private function taxModeOf(Invoice $invoice, ?ClientModel $client): int
+    {
+        $mode = $client ? LineItems::taxModeFor($client) : LineItems::TAX_INTRA;
+        if ($invoice->quotation_id && in_array($mode, [LineItems::TAX_INTRA, LineItems::TAX_INTER], true)
+            && ($q = ClientQuotation::findOne($invoice->quotation_id))
+            && in_array((int)$q->tax_mode, [LineItems::TAX_INTRA, LineItems::TAX_INTER], true)) {
+            $mode = (int)$q->tax_mode;
+        }
+        return $mode;
     }
 
     /** Header GST % fields: the rate when all lines share one; 0 when rates are mixed (shown per rate on the document). */

@@ -45,9 +45,14 @@ if ($can['export']) {
         array_intersect_key($q, array_flip($filterKeys))), ['class' => 'btn btn-outline-success btn-sm', 'encode' => false,
         'title' => 'Export to Excel. Without a search, exports this month.']);
 }
+// Same as the sidebar's Add Invoice / Add Proforma: open the client-picker modal first.
+$newBtn = Html::a('<i class="fas fa-plus me-1"></i>' . ($isProforma ? 'New proforma' : 'New tax invoice'), '#', [
+    'class' => 'btn btn-primary btn-sm', 'encode' => false,
+    'data-bs-toggle' => 'modal', 'data-bs-target' => '#addInvoiceModal',
+    'onclick' => $isProforma ? "openInvoiceModal('Add Proforma Invoice', '2')" : "openInvoiceModal('Add Invoice', '1')",
+]);
 if ($can['create']) {
-    $actions .= Html::a('<i class="fas fa-plus me-1"></i>' . ($isProforma ? 'New proforma' : 'New tax invoice'), ['create', 'type' => $isProforma ? 2 : 1],
-        ['class' => 'btn btn-primary btn-sm', 'encode' => false]);
+    $actions .= $newBtn;
 }
 
 $tabs = array_filter([
@@ -119,7 +124,7 @@ $downloadId = (int)($q['download_id'] ?? 0);
                             ? ['icon' => 'search', 'title' => 'No invoices match your search', 'text' => 'Try a wider date range or fewer filters.',
                                'action' => Html::a('Clear search', [$route], ['class' => 'btn btn-outline-secondary btn-sm'])]
                             : ['icon' => 'file-invoice', 'title' => $isProforma ? 'No proforma invoices yet' : 'No tax invoices yet', 'text' => 'Invoices you raise appear here.',
-                               'action' => $can['create'] ? Html::a('<i class="fas fa-plus me-1"></i>' . ($isProforma ? 'New proforma' : 'New tax invoice'), ['create', 'type' => $isProforma ? 2 : 1], ['class' => 'btn btn-primary btn-sm', 'encode' => false]) : null]) ?>
+                               'action' => $can['create'] ? $newBtn : null]) ?>
                     </td></tr>
                 <?php endif; ?>
                 <?php foreach ($rows as $i => $inv): /** @var Invoice $inv */

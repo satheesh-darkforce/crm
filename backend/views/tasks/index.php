@@ -157,9 +157,9 @@ jQuery('.status-change-select').on('change', function() {
     }).then(function(result) {
         if (result.isConfirmed) {
             jQuery.ajax({
-                url: '{$changeStatusUrl}',
-                type: 'GET',
-                data: {id: id, status: status},
+                url: '{$changeStatusUrl}' + ('{$changeStatusUrl}'.indexOf('?') === -1 ? '?' : '&') + jQuery.param({id: id, status: status}),
+                type: 'POST',
+                data: {'{$csrfParam}': '{$csrfToken}'},
                 dataType: 'json',
                 success: function(data) {
                     sel.data('prev', status);

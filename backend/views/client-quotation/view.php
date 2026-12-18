@@ -145,9 +145,12 @@ $fmtStamp = static fn($d) => !empty($d) ? date('d M Y, h:i A', strtotime((string
             <?php endif; ?>
             <?php if ($hasItems && UserAccess::checkAccess('invoice/create')): ?>
                 <?php if ($qs === \backend\models\ClientQuotation::QS_INVOICED && $model->invoice_id): ?>
-                    <a class="btn btn-sm btn-light" href="<?= Url::to(['/invoice/view', 'id' => $model->invoice_id]) ?>"><i class="fas fa-file-invoice me-1"></i> View invoice</a>
-                <?php elseif ($qs === \backend\models\ClientQuotation::QS_ACCEPTED): ?>
-                    <a class="btn btn-sm btn-success" href="<?= Url::to(['create-invoice', 'id' => $model->id]) ?>"><i class="fas fa-file-invoice me-1"></i> Create invoice</a>
+                    <a class="btn btn-sm btn-light" href="<?= Url::to(['/invoice/view', 'id' => $model->invoice_id]) ?>"><i class="fas fa-file-invoice me-1"></i> <?= $model->hasProforma() ? 'View proforma' : 'View invoice' ?></a>
+                <?php elseif ($qs === \backend\models\ClientQuotation::QS_ACCEPTED && !$isCancelled): ?>
+                    <?php if (UserAccess::checkAccess('client-quotation/create-proforma')): ?>
+                        <a class="btn btn-sm btn-success" href="<?= Url::to(['create-proforma', 'id' => $model->id]) ?>" title="Make a proforma invoice with this quotation's client and items"><i class="fas fa-file-alt me-1"></i> Convert to proforma</a>
+                    <?php endif; ?>
+                    <a class="btn btn-sm btn-light" href="<?= Url::to(['create-invoice', 'id' => $model->id]) ?>"><i class="fas fa-file-invoice me-1"></i> Create invoice</a>
                 <?php endif; ?>
             <?php endif; ?>
             <?php if (UserAccess::checkAccess('client-quotation/duplicate')): ?>
@@ -177,7 +180,7 @@ $fmtStamp = static fn($d) => !empty($d) ? date('d M Y, h:i A', strtotime((string
         $linked[] = ['icon' => 'bolt', 'label' => 'Lead', 'text' => $ql->client_name, 'sub' => $ql->getLeadStatusLabel(), 'url' => ['/lead/view', 'id' => $ql->id], 'tone' => 'neutral'];
     }
     foreach ($model->invoices as $qi) {
-        $linked[] = ['icon' => 'receipt', 'label' => 'Invoice', 'text' => $qi->invoice_no ?: 'Draft', 'sub' => '₹' . number_format((float) $qi->net_total, 0) . ' · ' . ((int) $qi->payment_status === 2 ? 'Paid' : ((int) $qi->payment_status === 1 ? 'Part paid' : 'Unpaid')), 'url' => ['/invoice/view', 'id' => $qi->id], 'tone' => (int) $qi->payment_status === 2 ? 'success' : 'warning'];
+        $linked[] = ['icon' => 'receipt', 'label' => (int) $qi->invoice_role === \backend\models\Invoice::ROLE_PROFORMA ? 'Proforma' : 'Invoice', 'text' => $qi->invoice_no ?: 'Draft', 'sub' => '₹' . number_format((float) $qi->net_total, 0) . ' · ' . ((int) $qi->payment_status === 2 ? 'Paid' : ((int) $qi->payment_status === 1 ? 'Part paid' : 'Unpaid')), 'url' => ['/invoice/view', 'id' => $qi->id], 'tone' => (int) $qi->payment_status === 2 ? 'success' : 'warning'];
     }
     ?>
     <?= $this->render('@backend/views/_ui/_linked', ['items' => $linked]) ?>

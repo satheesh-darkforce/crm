@@ -124,6 +124,9 @@ class ClientModel extends ActiveRecord
             return true;
         }
         foreach ($attributes as $attr) {
+            if (!is_scalar($this->$attr) && $this->$attr !== null) {
+                return true;   // a list where text belongs — let the validators report it
+            }
             if (strcasecmp(trim((string)$this->getOldAttribute($attr)), trim((string)$this->$attr)) !== 0) {
                 return true;
             }

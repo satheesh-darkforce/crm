@@ -21,6 +21,8 @@ $pagination = $dataProvider->getPagination();
 $total      = $dataProvider->getTotalCount();
 
 $changeStatusUrl = Url::to(['/tasks/change-status']);
+$csrfParam = Yii::$app->request->csrfParam;
+$csrfToken = Yii::$app->request->csrfToken;
 ?>
 <style>
 .list-table th{font-size:.78rem;text-transform:uppercase;letter-spacing:.04em;color:#6c757d;font-weight:600;border-bottom:2px solid #dee2e6;white-space:nowrap}
@@ -155,9 +157,9 @@ jQuery('.status-select').on('change', function() {
     }).then(function(result) {
         if (result.isConfirmed) {
             jQuery.ajax({
-                url: '{$changeStatusUrl}',
-                type: 'GET',
-                data: {id: id, status: status},
+                url: '{$changeStatusUrl}' + ('{$changeStatusUrl}'.indexOf('?') === -1 ? '?' : '&') + jQuery.param({id: id, status: status}),
+                type: 'POST',
+                data: {'{$csrfParam}': '{$csrfToken}'},
                 dataType: 'json',
                 success: function(data) {
                     sel.data('prev', status);

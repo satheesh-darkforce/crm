@@ -26,6 +26,9 @@ class LineItems
 
     const MAX_LINES = 100;
 
+    /** Largest amount a line or a document may reach: invoice amounts are stored as DECIMAL(10,2). */
+    const MAX_AMOUNT = 99999999.99;
+
     public static function taxModeOptions(): array
     {
         return [self::TAX_INTRA => 'CGST + SGST (within the state)', self::TAX_INTER => 'IGST (other state)', self::TAX_NONE => 'No GST (exempt / export)'];
@@ -120,8 +123,20 @@ class LineItems
                 $bad('quantity must be more than 0.');
                 continue;
             }
+            if (round((float)$row['quantity'], 3) != (float)$row['quantity']) {
+                $bad('quantity can have at most 3 decimals.');
+                continue;
+            }
             if (!Product::unitAllowsDecimals($row['unit'] ?: null) && floor((float)$row['quantity']) != (float)$row['quantity']) {
                 $bad('quantity in ' . $row['unit'] . ' must be a whole number.');
+                continue;
+            }
+            // Goods keep stock in their own unit: the line must use that unit or one that converts to it
+            // (Gram on a Kg product, Sq.m on a Sq.ft product), or it could never be dispatched.
+            if ($p && \backend\components\Stock::tracks($p) && $p->units && $row['unit'] !== ''
+                && Product::convertQty(1, $row['unit'], $p->units) === null) {
+                $ok = Product::convertibleUnits($p->units);
+                $bad($p->item_name . ' is stocked in ' . $p->units . ', so the unit must be ' . implode(' or ', $ok) . ' (not ' . $row['unit'] . ').');
                 continue;
             }
             if ($row['unit_price'] === '') {
@@ -132,11 +147,19 @@ class LineItems
                 $bad('the unit price must be a number of 0 or more.');
                 continue;
             }
+            if (round((float)$row['unit_price'], 2) != (float)$row['unit_price']) {
+                $bad('the unit price can have at most 2 decimals (paise).');
+                continue;
+            }
             if ($row['discount_percent'] === '') {
                 $row['discount_percent'] = '0';
             }
             if (!is_numeric($row['discount_percent']) || (float)$row['discount_percent'] < 0 || (float)$row['discount_percent'] > 100) {
                 $bad('discount must be between 0 and 100 %.');
+                continue;
+            }
+            if (round((float)$row['discount_percent'], 2) != (float)$row['discount_percent']) {
+                $bad('discount can have at most 2 decimals.');
                 continue;
             }
             if ($row['gst_rate'] === '') {
@@ -155,6 +178,10 @@ class LineItems
             $discAmt  = round($gross * $disc / 100, 2);
             $taxable  = round($gross - $discAmt, 2);
             $gst      = round($taxable * $rate / 100, 2);
+            if ($taxable + $gst > self::MAX_AMOUNT) {
+                $bad('the amount is too large (one line can be at most ₹9,99,99,999.99).');
+                continue;
+            }
             $lines[] = [
                 'product_id'       => $row['product_id'],
                 'description'      => $row['description'],
@@ -177,7 +204,11 @@ class LineItems
         if (count($lines) > self::MAX_LINES) {
             $errors[] = 'A document can have at most ' . self::MAX_LINES . ' items.';
         }
-        return [$lines, self::totals($lines, $taxMode), $errors];
+        $totals = self::totals($lines, $taxMode);
+        if ($totals['rounded_total'] > self::MAX_AMOUNT) {
+            $errors[] = 'The total is too large: one document can be at most ₹9,99,99,999. Split it into two.';
+        }
+        return [$lines, $totals, $errors];
     }
 
     /**
@@ -203,8 +234,13 @@ class LineItems
         foreach (['sub_total', 'discount_total', 'taxable_total', 'gst_total'] as $k) {
             $t[$k] = round($t[$k], 2);
         }
-        // CGST = half (rounded), SGST = the rest, so the two always add up to the GST total.
-        $t['cgst'] = $taxMode === self::TAX_INTRA ? round($t['gst_total'] / 2, 2) : 0.0;
+        // CGST = half of each rate's GST (rounded), SGST = the rest — the same split the
+        // documents print rate by rate, so the stored totals always match the printed rows.
+        $cgst = 0.0;
+        foreach ($t['by_rate'] as $r) {
+            $cgst += round($r['gst'] / 2, 2);
+        }
+        $t['cgst'] = $taxMode === self::TAX_INTRA ? round($cgst, 2) : 0.0;
         $t['sgst'] = $taxMode === self::TAX_INTRA ? round($t['gst_total'] - $t['cgst'], 2) : 0.0;
         $t['igst'] = $taxMode === self::TAX_INTER ? $t['gst_total'] : 0.0;
         $t['grand_total']   = round($t['taxable_total'] + $t['gst_total'], 2);
