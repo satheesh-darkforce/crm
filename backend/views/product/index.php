@@ -109,7 +109,7 @@ $actions = ($can['categories'] ? Html::a('<i class="fas fa-tags me-1"></i>Catego
                                     ₹<?= Yii::$app->formatter->asDecimal((float)$p->sale_price, 2) ?>
                                     <?php if ($off): ?><span class="p-off"><?= $off ?>% off</span><?php endif; ?>
                                 <?php endif; ?>
-                                <?php if ((int)$p->price_on_request): ?><span class="ui-pill tone-warning">On request</span><?php endif; ?>
+                                <?php if ((int)$p->price_on_request): ?><span class="ui-pill tone-warning">On request</span><?php elseif ($p->sale_price === null): ?><span class="muted">—</span><?php endif; ?>
                             </span>
                         </td>
                         <td class="text-end num" data-label="GST"><?= $p->gst_rate !== null ? (float)$p->gst_rate . '%' : '—' ?></td>

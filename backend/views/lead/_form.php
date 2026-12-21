@@ -47,7 +47,7 @@ $dateInput = fn(array $plugin) => [
         <div class="col-lg-3 col-md-6"><?= $form->field($lead, 'client_name')->textInput($in('e.g. John Mathew', ['maxlength' => 255])) ?></div>
         <div class="col-lg-3 col-md-6"><?= $form->field($lead, 'company_name')->textInput($in('e.g. Acme Pvt Ltd', ['maxlength' => 255])) ?></div>
         <div class="col-lg-3 col-md-6"><?= $form->field($lead, 'email')->input('email', $in('name@company.com', ['maxlength' => 255])) ?></div>
-        <div class="col-lg-3 col-md-6"><?= $form->field($lead, 'contact_no', ['options' => ['class' => 'mb-3' . ($simple && $isNew ? ' required' : '')]])->textInput($in('e.g. +91 98765 43210', ['maxlength' => 25, 'inputmode' => 'tel'])) ?></div>
+        <div class="col-lg-3 col-md-6"><?= $form->field($lead, 'contact_no')->textInput($in('e.g. +91 98765 43210', ['maxlength' => 25, 'inputmode' => 'tel'])) ?></div>
         <div class="col-lg-3 col-md-6"><?= $form->field($lead, 'contact_no2')->textInput($in('Alternate number', ['maxlength' => 25, 'inputmode' => 'tel'])) ?></div>
         <?php if (!$simple): ?>
         <div class="col-lg-3 col-md-6"><?= $form->field($lead, 'contact_person_name')->textInput($in('Point of contact', ['maxlength' => 255])) ?></div>
@@ -64,7 +64,7 @@ $dateInput = fn(array $plugin) => [
 <div class="card border-0 shadow-sm mb-3">
     <div class="card-header ui-section">Enquiry</div>
     <div class="card-body row g-3">
-        <div class="col-lg-3 col-md-6"><?= $form->field($lead, 'lead_source', ['options' => ['class' => 'mb-3' . ($isNew ? ' required' : '')]])->widget(Select2::class, ['data' => Lead::sourceOptions()] + $s2('Where did the lead come from?')) ?></div>
+        <div class="col-lg-3 col-md-6"><?= $form->field($lead, 'lead_source')->widget(Select2::class, ['data' => Lead::sourceOptions()] + $s2('Where did the lead come from?')) ?></div>
         <div class="col-lg-3 col-md-6" id="source-detail-wrap">
             <?= $form->field($lead, 'source_detail')->textInput($in('Referred by / campaign', ['maxlength' => 100]))
                 ->hint('Required for Reference and Other.') ?>
@@ -77,7 +77,7 @@ $dateInput = fn(array $plugin) => [
                 'size'          => Select2::SMALL,
             ]) ?>
         </div>
-        <div class="col-lg-3 col-md-6">
+        <div class="col-lg-3 col-md-6<?= $lead->isAttributeRequired('site_area') ? ' required' : '' ?>">
             <label class="form-label" for="lead-site_area"><?= $lead->getAttributeLabel('site_area') ?></label>
             <div class="input-group input-group-sm">
                 <?= Html::activeTextInput($lead, 'site_area', ['class' => 'form-control form-control-sm num' . ($lead->hasErrors('site_area') ? ' is-invalid' : ''), 'inputmode' => 'decimal', 'placeholder' => 'e.g. 450']) ?>
@@ -188,3 +188,4 @@ $dateInput = fn(array $plugin) => [
 </div>
 
 <?php ActiveForm::end(); ?>
+<?php \backend\components\FormFields::register($this, 'lead', $lead, 'lead-form'); /* Company Settings → Form fields */ ?>

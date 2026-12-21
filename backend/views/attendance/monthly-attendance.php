@@ -209,6 +209,13 @@ $leaveLabel = [
 </style>
 
 <div class="ui-page attendance-monthly">
+<?php if (!$canViewAll): ?>
+    <?= $this->render('_my-attendance', [
+        'myDev' => $myDev ?? null, 'dates' => $dates, 'fromDate' => $fromDate, 'toDate' => $toDate,
+        'year' => $year, 'month' => $month, 'dailyMap' => $dailyMap, 'lopSummary' => $lopSummary,
+        'lockedMonths' => $lockedMonths, 'lateExcuseSummary' => $lateExcuseSummary,
+    ]) ?>
+<?php else: /* ── Admin / view-all grid ── */ ?>
     <div class="ui-head">
         <div>
             <h1>Monthly Attendance</h1>
@@ -512,6 +519,7 @@ $leaveLabel = [
                 </tbody>
             </table>
     </div>
+<?php endif; /* end admin grid */ ?>
 
 <?php
 // ── Payroll section (non-admin only — matches Yii1 monthlyattendance.php) ──────

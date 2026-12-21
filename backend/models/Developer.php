@@ -216,7 +216,8 @@ class Developer extends ActiveRecord
 
     public function rules(): array
     {
-        return [
+        // Show / hide / required per field: Company Settings → Form fields.
+        return \backend\components\FormFields::rules('employee', $this, [
             [['developer_name', 'designation', 'address', 'mobile', 'email_id', 'qualification', 'official_email_id', 'emp_code'], 'trim'],
             // Required — matches Yii1: developer_name, designation, address, mobile, department, team, branch
             [['developer_name', 'designation', 'address', 'mobile', 'department', 'team', 'branch'], 'required'],
@@ -286,15 +287,46 @@ class Developer extends ActiveRecord
             [['account_number'], 'match', 'pattern' => '/^\d{6,20}$/', 'skipOnEmpty' => true, 'message' => 'Account number must be 6–20 digits.', 'when' => $this->changed('account_number')],
             [['uan_details'], 'match', 'pattern' => '/^\d{12}$/', 'skipOnEmpty' => true, 'message' => 'UAN is 12 digits.', 'when' => fn($m) => (string)$m->uan_details !== '0' && $this->changed('uan_details')($m)],
             [['dob', 'doj', 'dor'], 'date', 'format' => 'php:Y-m-d', 'skipOnEmpty' => true, 'message' => '{attribute} must be a date (YYYY-MM-DD).'],
-            [['dob'], 'compare', 'compareAttribute' => 'doj', 'operator' => '<', 'type' => 'string', 'skipOnEmpty' => true,
-                'message' => 'Date of birth must be before the joining date.', 'when' => fn($m) => !empty($m->doj) && ($this->changed('dob')($m) || $this->changed('doj')($m))],
+            // DOB not in the future; joining date after DOB and at least MIN_JOIN_AGE years later.
+            [['doj'], 'validateJoinDates', 'skipOnEmpty' => false,
+                'when' => fn($m) => $this->changed('dob')($m) || $this->changed('doj')($m)],
             [['dor'], 'compare', 'compareAttribute' => 'doj', 'operator' => '>=', 'type' => 'string', 'skipOnEmpty' => true,
                 'message' => 'Relieving date cannot be before the joining date.', 'when' => fn($m) => !empty($m->doj) && !empty($m->dor) && $m->dor !== '0000-00-00'],
             [['gross_salary', 'net_salary'], 'number', 'min' => 0, 'tooSmall' => '{attribute} cannot be negative.'],
-        ];
+        ]);
     }
 
     /** Closure for 'when': the attribute is new or its value changed. */
+    /** Minimum age (years) of an employee on the date of joining. */
+    const MIN_JOIN_AGE = 18;
+
+    /**
+     * Date of birth / date of join together: DOB is not in the future, and the
+     * employee is at least MIN_JOIN_AGE on the joining date.
+     */
+    public function validateJoinDates($attribute): void
+    {
+        $real = fn($v) => is_string($v) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $v) && $v !== '0000-00-00'
+            && \DateTime::createFromFormat('!Y-m-d', $v) !== false;
+        $dob = $real($this->dob) ? $this->dob : null;
+        $doj = $real($this->doj) ? $this->doj : null;
+        if ($dob && $dob > date('Y-m-d')) {
+            $this->addError('dob', 'Date of birth cannot be in the future.');
+            return;
+        }
+        if (!$dob || !$doj || $this->hasErrors('dob') || $this->hasErrors('doj')) {
+            return;
+        }
+        if ($doj <= $dob) {
+            $this->addError('doj', 'Date of join must be after the date of birth (' . date('d M Y', strtotime($dob)) . ').');
+            return;
+        }
+        $adult = date('Y-m-d', strtotime($dob . ' +' . self::MIN_JOIN_AGE . ' years'));
+        if ($doj < $adult) {
+            $this->addError('doj', 'Must be on or after ' . date('d M Y', strtotime($adult)) . ' (age ' . self::MIN_JOIN_AGE . ' on joining).');
+        }
+    }
+
     private function changed(string $attr): \Closure
     {
         return fn($m) => $m->isNewRecord || (string)$m->getOldAttribute($attr) !== (string)$m->$attr;

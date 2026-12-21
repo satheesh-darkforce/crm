@@ -131,3 +131,4 @@ $allErrors  = array_merge($client->getErrors(), $userErrors);
 </div>
 
 <?php ActiveForm::end(); ?>
+<?php \backend\components\FormFields::register($this, 'client', $client, 'client-form'); /* Company Settings → Form fields */ ?>

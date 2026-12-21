@@ -218,7 +218,8 @@ class Product extends ActiveRecord
     public function rules(): array
     {
         $changed = fn(string $attr) => fn($m) => $m->isNewRecord || (string)$m->getOldAttribute($attr) !== (string)$m->$attr;
-        return [
+        // Show / hide / required per field: Company Settings → Form fields.
+        return \backend\components\FormFields::rules('product', $this, [
             [['item_name', 'product_code', 'hsn_code', 'units', 'short_description', 'description'], 'trim'],
             [['units'], 'filter', 'filter' => fn($v) => is_scalar($v) || $v === null ? self::normaliseUnit($v === null ? null : (string)$v) : $v],
             [['product_code'], 'filter', 'filter' => fn($v) => $v === null || $v === '' ? null : strtoupper($v)],
@@ -246,8 +247,8 @@ class Product extends ActiveRecord
             [['sale_price', 'mrp'], 'number', 'min' => 0, 'max' => 99999999.99],
             [['sale_price', 'mrp'], 'filter', 'filter' => fn($v) => $v === '' ? null : $v],
             [['sale_price', 'mrp'], 'match', 'pattern' => '/^\d+(\.\d{1,2})?$/', 'message' => 'Use at most 2 decimals (paise), e.g. 55.50.'],
-            [['sale_price'], 'required', 'when' => fn($m) => !(int)$m->price_on_request,
-                'whenClient' => "function(){ return !$('#product-price_on_request').is(':checked'); }", 'message' => 'Enter the price for one unit, or mark the item as "price on request".'],
+            // Unit price is optional: it is a default for quotation / proforma / invoice lines,
+            // where the rate is entered (or changed) per document.
             [['mrp'], 'compare', 'compareAttribute' => 'sale_price', 'operator' => '>=', 'type' => 'number', 'skipOnEmpty' => true,
                 'when' => fn($m) => $m->sale_price !== null && $m->sale_price !== '', 'message' => 'MRP cannot be lower than the unit price.'],
             [['gst_rate'], 'required'],
@@ -262,7 +263,7 @@ class Product extends ActiveRecord
             [['specList'], 'validateSpecs'],
             [['product_code'], 'validateUnique', 'when' => $changed('product_code')],
             [['item_name'], 'validateUnique', 'when' => $changed('item_name')],
-        ];
+        ]);
     }
 
     /** Name and code are unique among live items (removed items may be reused). */
@@ -537,7 +538,7 @@ class Product extends ActiveRecord
     public function getPriceLabel(): string
     {
         if ($this->sale_price === null || $this->sale_price === '') {
-            return 'On request';
+            return (int)$this->price_on_request ? 'On request' : 'No price set';
         }
         return '₹' . Yii::$app->formatter->asDecimal((float)$this->sale_price, 2) . ($this->units ? ' / ' . $this->units : '');
     }

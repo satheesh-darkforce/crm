@@ -60,7 +60,8 @@ class ClientModel extends ActiveRecord
         $domestic      = "$('#clientmodel-client_type').val() != '3'";
         $intl          = "$('#clientmodel-client_type').val() == '3'";
 
-        return [
+        // Show / hide / required per field: Company Settings → Form fields.
+        return \backend\components\FormFields::rules('client', $this, [
             [['client_name', 'company_name', 'address', 'contact_person', 'email_id', 'phone', 'alt_phone', 'gst_no', 'tax_exemption_reason'], 'trim'],
             [['gst_no'], 'filter', 'filter' => fn($v) => is_string($v) ? strtoupper($v) : $v],
             [['client_name', 'company_name', 'address', 'contact_person', 'phone', 'email_id', 'client_type', 'tax_exemption', 'gst_registration_type'], 'required'],
@@ -111,7 +112,7 @@ class ClientModel extends ActiveRecord
             [['email_id'], 'email', 'when' => $changed('email_id'), 'whenClient' => $changedClient()],
             [['client_name'], 'unique', 'message' => 'Client already exists.', 'when' => $changed('client_name')],
             [['company_name'], 'unique', 'message' => 'Company already exists.', 'when' => $changed('company_name')],
-        ];
+        ]);
     }
 
     /**

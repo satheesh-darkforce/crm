@@ -75,7 +75,7 @@ class GlobalSearch
         }
         if ($can('product/view') || $can('product/index')) {
             $pq = Product::find()->where(['status' => 1])->andWhere(['or', ['like', 'item_name', $q], ['like', 'product_code', $q], ['like', 'hsn_code', $q]]);
-            $items = array_map(fn(Product $p) => ['title' => $p->item_name, 'sub' => trim($p->product_code . ' · ' . ($p->sale_price !== null ? $money($p->sale_price) . ' / ' . $p->units : 'Price on request')),
+            $items = array_map(fn(Product $p) => ['title' => $p->item_name, 'sub' => trim($p->product_code . ' · ' . ($p->sale_price !== null ? $money($p->sale_price) . ' / ' . $p->units : $p->priceLabel)),
                 'url' => Url::to(['/product/view', 'id' => $p->id])], $pq->orderBy(['item_name' => SORT_ASC])->limit(self::PER_GROUP)->all());
             if ($items) { $out[] = ['group' => 'Products', 'icon' => 'boxes-stacked', 'items' => $items]; }
         }

@@ -28,9 +28,9 @@ $isUpdate = $isUpdate ?? false;
     <div class="card-body">
         <div class="row g-3">
 
-            <!-- Row 1: Name, DOB, Branch, Mobile -->
+            <!-- Row 1: Name, DOB, Date of Join, Branch -->
             <div class="col-md-3">
-                <?= $form->field($developer, 'developer_name')->label('Employee Name <span class="text-danger">*</span>', ['encode' => false])->textInput(['class' => 'form-control form-control-sm', 'maxlength' => 255, 'placeholder' => 'Full name']) ?>
+                <?= $form->field($developer, 'developer_name')->label('Employee Name')->textInput(['class' => 'form-control form-control-sm', 'maxlength' => 255, 'placeholder' => 'Full name']) ?>
             </div>
             <div class="col-md-3">
                 <?= $form->field($developer, 'dob')->widget(DatePicker::class, [
@@ -40,10 +40,17 @@ $isUpdate = $isUpdate ?? false;
                 ]) ?>
             </div>
             <div class="col-md-3">
-                <?= $form->field($developer, 'branch')->label('Branch <span class="text-danger">*</span>', ['encode' => false])->widget(\kartik\select2\Select2::class, ['data' => Developer::$branches, 'size' => \kartik\select2\Select2::SMALL, 'options' => ['placeholder' => 'Select Branch'], 'pluginOptions' => ['allowClear' => true, 'width' => '100%']]) ?>
+                <?= $form->field($developer, 'doj')->label('Date of Join')->widget(DatePicker::class, [
+                    'type'          => DatePicker::TYPE_INPUT,
+                    'options'       => ['class' => 'form-control form-control-sm', 'placeholder' => 'YYYY-MM-DD'],
+                    'pluginOptions' => ['autoclose' => true, 'format' => 'yyyy-mm-dd'],
+                ]) ?>
             </div>
             <div class="col-md-3">
-                <?= $form->field($developer, 'mobile')->label('Mobile <span class="text-danger">*</span>', ['encode' => false])->textInput(['class' => 'form-control form-control-sm', 'maxlength' => 20, 'placeholder' => '10-digit mobile']) ?>
+                <?= $form->field($developer, 'branch')->label('Branch')->widget(\kartik\select2\Select2::class, ['data' => Developer::$branches, 'size' => \kartik\select2\Select2::SMALL, 'options' => ['placeholder' => 'Select Branch'], 'pluginOptions' => ['allowClear' => true, 'width' => '100%']]) ?>
+            </div>
+            <div class="col-md-3">
+                <?= $form->field($developer, 'mobile')->label('Mobile')->textInput(['class' => 'form-control form-control-sm', 'maxlength' => 20, 'placeholder' => '10-digit mobile']) ?>
             </div>
 
             <!-- Row 2: Alt Phone, Email, Official Email, Qualification -->
@@ -147,10 +154,10 @@ JS);
                 <?= $form->field($developer, 'employment_type')->widget(\kartik\select2\Select2::class, ['data' => Developer::$employmentTypes, 'size' => \kartik\select2\Select2::SMALL, 'options' => ['placeholder' => 'Select Employment Type'], 'pluginOptions' => ['allowClear' => true, 'width' => '100%']]) ?>
             </div>
             <div class="col-md-3">
-                <?= $form->field($developer, 'department')->label('Department <span class="text-danger">*</span>', ['encode' => false])->widget(\kartik\select2\Select2::class, ['data' => Developer::$departments, 'size' => \kartik\select2\Select2::SMALL, 'options' => ['placeholder' => 'Select Department'], 'pluginOptions' => ['allowClear' => true, 'width' => '100%']]) ?>
+                <?= $form->field($developer, 'department')->label('Department')->widget(\kartik\select2\Select2::class, ['data' => Developer::$departments, 'size' => \kartik\select2\Select2::SMALL, 'options' => ['placeholder' => 'Select Department'], 'pluginOptions' => ['allowClear' => true, 'width' => '100%']]) ?>
             </div>
             <div class="col-md-3">
-                <?= $form->field($developer, 'designation')->label('Designation <span class="text-danger">*</span>', ['encode' => false])->textInput(['class' => 'form-control form-control-sm', 'maxlength' => 255, 'placeholder' => 'e.g. Sales Executive']) ?>
+                <?= $form->field($developer, 'designation')->label('Designation')->textInput(['class' => 'form-control form-control-sm', 'maxlength' => 255, 'placeholder' => 'e.g. Sales Executive']) ?>
             </div>
 
             <!-- Emp Code, Team, Date of Join -->
@@ -171,14 +178,7 @@ JS);
                 <?php endif; ?>
             </div>
             <div class="col-md-3">
-                <?= $form->field($developer, 'team')->label('Team <span class="text-danger">*</span>', ['encode' => false])->widget(\kartik\select2\Select2::class, ['data' => Developer::$teams, 'size' => \kartik\select2\Select2::SMALL, 'options' => ['placeholder' => 'Select Team'], 'pluginOptions' => ['allowClear' => true, 'width' => '100%']]) ?>
-            </div>
-            <div class="col-md-3">
-                <?= $form->field($developer, 'doj')->label('Date of Join')->widget(DatePicker::class, [
-                    'type'          => DatePicker::TYPE_INPUT,
-                    'options'       => ['class' => 'form-control form-control-sm', 'placeholder' => 'YYYY-MM-DD'],
-                    'pluginOptions' => ['autoclose' => true, 'format' => 'yyyy-mm-dd'],
-                ]) ?>
+                <?= $form->field($developer, 'team')->label('Team')->widget(\kartik\select2\Select2::class, ['data' => Developer::$teams, 'size' => \kartik\select2\Select2::SMALL, 'options' => ['placeholder' => 'Select Team'], 'pluginOptions' => ['allowClear' => true, 'width' => '100%']]) ?>
             </div>
 
             <?php if ($isUpdate): ?>
@@ -241,7 +241,7 @@ JS);
 
             <!-- Address (full width) -->
             <div class="col-md-3">
-                <?= $form->field($developer, 'address')->label('Address <span class="text-danger">*</span>', ['encode' => false])->textarea(['rows' => 4, 'class' => 'form-control form-control-sm', 'maxlength' => 255, 'placeholder' => 'Street, area, city, state, pincode']) ?>
+                <?= $form->field($developer, 'address')->label('Address')->textarea(['rows' => 4, 'class' => 'form-control form-control-sm', 'maxlength' => 255, 'placeholder' => 'Street, area, city, state, pincode']) ?>
             </div>
 
         </div>
@@ -316,6 +316,7 @@ $salaryComponents = [
 </div>
 
 <?php ActiveForm::end(); ?>
+<?php \backend\components\FormFields::register($this, 'employee', $developer, 'developer-form', true); /* Company Settings → Form fields */ ?>
 
 <?php $this->registerJs(<<<JS
 // Show a component's amount field(s) only when its "Applicable" select = Applicable (1).
@@ -332,6 +333,55 @@ jQuery('.salary-status').each(function () {
 });
 JS, \yii\web\View::POS_READY); ?>
 
+<script>
+// Date of birth / Date of join: check together whenever either changes, and on submit.
+// Runs after load: jQuery and the date pickers are added at the end of the page.
+document.addEventListener("DOMContentLoaded", function () {
+    var MIN_AGE = <?= Developer::MIN_JOIN_AGE ?>;
+    var $form = jQuery('#developer-form'), $dob = jQuery('#developer-dob'), $doj = jQuery('#developer-doj');
+    if (!$dob.length || !$doj.length) { return; }
+    function parse(v) {
+        var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v || '').trim());
+        if (!m) { return null; }
+        var d = new Date(+m[1], +m[2] - 1, +m[3]);
+        return d.getMonth() === +m[2] - 1 ? d : null;
+    }
+    function fmt(d) { return d.toLocaleDateString('en-GB', {day: '2-digit', month: 'short', year: 'numeric'}); }
+    function problem() {
+        var dob = parse($dob.val()), doj = parse($doj.val()), today = new Date();
+        today.setHours(0, 0, 0, 0);
+        if (dob && dob > today) { return {field: 'developer-dob', msg: 'Date of birth cannot be in the future.'}; }
+        if (!dob || !doj) { return null; }
+        if (doj <= dob) { return {field: 'developer-doj', msg: 'Date of join must be after the date of birth (' + fmt(dob) + ').'}; }
+        var adult = new Date(dob.getFullYear() + MIN_AGE, dob.getMonth(), dob.getDate());
+        if (doj < adult) {
+            return {field: 'developer-doj', msg: 'Must be on or after ' + fmt(adult) + ' (age ' + MIN_AGE + ' on joining).',
+                    alert: 'The employee must be at least ' + MIN_AGE + ' years old on the date of join. With this date of birth, the date of join must be on or after ' + fmt(adult) + '.'};
+        }
+        return null;
+    }
+    function show(alertUser) {
+        var p = problem();
+        ['developer-dob', 'developer-doj'].forEach(function (id) {
+            var mine = p && p.field === id;
+            $form.yiiActiveForm('updateAttribute', id, mine ? [p.msg] : []);
+        });
+        if (p && alertUser && window.Swal) {
+            Swal.fire({icon: 'warning', title: 'Check the dates', text: p.alert || p.msg, confirmButtonText: 'OK'});
+        }
+        return !p;
+    }
+    var last = '';
+    function onChange() {
+        var key = $dob.val() + '|' + $doj.val();
+        if (key === last) { return; }   // datepicker fires change more than once
+        last = key; show(true);
+    }
+    $dob.add($doj).on('change', onChange);
+    // After Yii's own checks pass, block the submit if the dates still conflict.
+    $form.on('beforeSubmit', function () { return show(true); });
+});
+</script>
 <script>
 (function () {
     var form = document.getElementById('developer-form');

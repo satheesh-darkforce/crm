@@ -24,7 +24,7 @@ class SettingsBootstrap implements BootstrapInterface
         'company.address' => 'address', 'company.city' => 'city', 'company.state' => 'state',
         'company.stateCode' => 'stateCode', 'company.phone' => 'phone', 'company.email' => 'email',
         'company.website' => 'website', 'company.gstin' => 'gstin', 'company.pan' => 'pan',
-        'company.logo' => 'logo', 'company.letterhead' => 'letterhead',
+        'company.logo' => 'logo', 'company.letterhead' => 'letterhead', 'company.signature' => 'signature',
     ];
 
     public function bootstrap($app): void

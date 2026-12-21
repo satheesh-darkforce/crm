@@ -47,7 +47,7 @@ $audit   = function (?string $at, ?int $by) use ($f) {
     <div class="ui-tiles">
         <div class="ui-tile is-accent">
             <div class="t-label">Unit price</div>
-            <div class="t-value num"><?= $model->sale_price !== null ? $money($model->sale_price) : 'On request' ?></div>
+            <div class="t-value num"><?= $model->sale_price !== null ? $money($model->sale_price) : ((int)$model->price_on_request ? 'On request' : 'Not set') ?></div>
             <div class="t-sub"><?= $model->units ? 'per ' . Html::encode($model->units) : '' ?><?= $off ? ' · ' . $off . '% off MRP' : '' ?></div>
         </div>
         <div class="ui-tile">

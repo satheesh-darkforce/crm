@@ -464,6 +464,15 @@ class AttendanceController extends Controller
 
         // Batch-load daily attendance for all developers in range to avoid N+1
         $devIds   = array_map(fn($d) => $d->id, $developers);
+        // Own-attendance view: always load the employee's own month, even when
+        // there is no punch yet (leave / holiday / absent rows still exist).
+        $myDev = null;
+        if (!$canViewAll && !empty($selfDev)) {
+            $myDev = $selfDev;
+            if (!in_array($myDev->id, $devIds)) {
+                $devIds[] = $myDev->id;
+            }
+        }
         $dailyMap = []; // [developer_id][date] => DailyAttendance
         if (!empty($devIds)) {
             $records = DailyAttendance::find()
@@ -607,7 +616,7 @@ class AttendanceController extends Controller
             'developers', 'employeeOptions', 'dates', 'fromDate', 'toDate',
             'year', 'month',
             'dailyMap', 'isAdmin', 'canViewAll', 'payroll', 'lockedMonths', 'lopSummary',
-            'lateExcuseSummary'
+            'lateExcuseSummary', 'myDev'
         ));
     }
 
@@ -657,9 +666,8 @@ class AttendanceController extends Controller
             }
         } else {
             $selfDev = Developer::findOne(['user_id' => $user->user_id, 'status' => 1]);
-            if ($selfDev) {
-                $query->andWhere(['d.id' => $selfDev->id]);
-            }
+            // No employee profile → export nothing (never fall through to everyone).
+            $query->andWhere(['d.id' => $selfDev ? $selfDev->id : 0]);
         }
 
         $developers = $query->all();

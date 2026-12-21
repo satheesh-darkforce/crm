@@ -112,7 +112,7 @@
             templateResult: function (item) {
                 if (!item.product) { return item.text; }
                 var p = item.product;
-                var price = p.price === null ? 'Price on request' : money(p.price) + (p.unit ? ' / ' + p.unit : '');
+                var price = p.price === null ? 'No price set — enter the rate' : money(p.price) + (p.unit ? ' / ' + p.unit : '');
                 var stock = '';
                 if (p.stock !== null && p.stock !== undefined) {
                     stock = p.stock <= 0 ? '<span class="li-opt-stock is-out">Out of stock</span>'

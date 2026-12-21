@@ -8,7 +8,6 @@ use kartik\select2\Select2;
 use yii\bootstrap5\ActiveForm;
 use yii\bootstrap5\Html;
 
-$req = '<span class="text-danger">*</span>';
 $features = $model->featureList ?: [''];
 $specs    = $model->specList ?: [['name' => '', 'value' => '']];
 ?>
@@ -84,8 +83,8 @@ $specs    = $model->specList ?: [['name' => '', 'value' => '']];
                 <div class="col-md-4 col-7">
                     <?= $form->field($model, 'sale_price', ['inputTemplate' => '<div class="input-group input-group-sm"><span class="input-group-text">₹</span>{input}<span class="input-group-text p-per">' . $per . '</span></div>'])
                         ->textInput(['class' => 'form-control form-control-sm num', 'inputmode' => 'decimal', 'placeholder' => '0.00'])
-                        ->label('Unit price <span class="p-req">' . $req . '</span>', ['encode' => false])
-                        ->hint('Price for one unit, before GST.') ?>
+                        ->label('Unit price')
+                        ->hint('Optional. Price for one unit, before GST — fills in on quotations, proformas and invoices, where it can be changed.') ?>
                 </div>
                 <div class="col-md-3 col-5">
                     <?= $form->field($model, 'gst_rate')->widget(Select2::class, [
@@ -308,3 +307,4 @@ JS); ?>
 </div>
 
 <?php ActiveForm::end(); ?>
+<?php \backend\components\FormFields::register($this, 'product', $model, 'product-form'); /* Company Settings → Form fields */ ?>

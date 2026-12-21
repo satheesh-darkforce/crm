@@ -14,7 +14,7 @@ use yii\bootstrap5\Html;
 use yii\helpers\Url;
 
 $this->title = 'Company Settings';
-$tab = in_array($tab, ['company', 'branding', 'email', 'whatsapp', 'dashboard'], true) ? $tab : 'company';
+$tab = in_array($tab, ['company', 'branding', 'email', 'whatsapp', 'dashboard', 'forms'], true) ? $tab : 'company';
 
 // Current value: what was just typed (after an error), else the effective setting.
 $val = static function (string $key, string $companyField = null) use ($post) {
@@ -83,7 +83,7 @@ $waIsLocal   = (bool)preg_match('#^https?://(localhost|127\.|192\.168\.|10\.)#',
     <?php endif; ?>
 
     <ul class="nav nav-tabs cs-tabs mb-3" role="tablist">
-        <?php foreach (['company' => ['fas fa-building', 'Company details'], 'branding' => ['fas fa-image', 'Logo & letterhead'], 'email' => ['fas fa-envelope', 'Email (SMTP)'], 'whatsapp' => ['fab fa-whatsapp', 'WhatsApp'], 'dashboard' => ['fas fa-chart-pie', 'Dashboard']] as $key => [$icon, $label]): ?>
+        <?php foreach (['company' => ['fas fa-building', 'Company details'], 'branding' => ['fas fa-image', 'Logo & letterhead'], 'email' => ['fas fa-envelope', 'Email (SMTP)'], 'whatsapp' => ['fab fa-whatsapp', 'WhatsApp'], 'dashboard' => ['fas fa-chart-pie', 'Dashboard'], 'forms' => ['fas fa-list-check', 'Form fields']] as $key => [$icon, $label]): ?>
         <li class="nav-item" role="presentation">
             <button class="nav-link <?= $tab === $key ? 'active' : '' ?>" data-bs-toggle="tab" data-bs-target="#cs-<?= $key ?>" type="button" role="tab" data-tab="<?= $key ?>">
                 <i class="<?= $icon ?> me-1"></i><?= $label ?>
@@ -171,6 +171,9 @@ $waIsLocal   = (bool)preg_match('#^https?://(localhost|127\.|192\.168\.|10\.)#',
                 </div>
             </div>
 
+            <!-- Form fields: show / hide / required per form -->
+            <?= $this->render('_form-fields', ['tab' => $tab, 'post' => $post]) ?>
+
             <!-- Logo & letterhead -->
             <div class="tab-pane fade <?= $tab === 'branding' ? 'show active' : '' ?>" id="cs-branding" role="tabpanel">
                 <div class="row g-3" style="max-width:900px">
@@ -190,6 +193,19 @@ $waIsLocal   = (bool)preg_match('#^https?://(localhost|127\.|192\.168\.|10\.)#',
                             <div class="cs-img mb-2"><img id="cs-letterhead-preview" src="<?= Html::encode(Yii::getAlias('@web/' . $letterhead)) ?>" alt="Current letterhead"></div>
                             <input type="file" name="letterhead" id="cs-letterhead" class="form-control form-control-sm" accept="image/png,image/jpeg" data-preview="cs-letterhead-preview">
                             <div class="form-text">PNG or JPG, A4 portrait (about 1240 × 1754 px), up to 2 MB.</div>
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="cs-card p-3 h-100">
+                            <div class="fw-semibold mb-1">Signature / stamp</div>
+                            <div class="small text-muted mb-2">Printed above &ldquo;Authorised signatory&rdquo; on quotation, invoice and proforma PDFs.</div>
+                            <?php $sigRel = Company::get('signature'); ?>
+                            <div class="cs-img mb-2"><img id="cs-signature-preview" src="<?= $sigRel !== '' ? Html::encode(Yii::getAlias('@web/' . ltrim($sigRel, '/'))) : '' ?>" alt="<?= $sigRel !== '' ? 'Current signature' : 'No signature yet' ?>"<?= $sigRel !== '' ? '' : ' style="display:none"' ?>><?php if ($sigRel === ''): ?><span class="small text-muted">No signature yet</span><?php endif; ?></div>
+                            <input type="file" name="signature" id="cs-signature" class="form-control form-control-sm" accept="image/png,image/jpeg" data-preview="cs-signature-preview">
+                            <div class="form-text">PNG or JPG, up to 2 MB — a stamp or signature on a white or transparent background.</div>
+                            <?php if ($sigRel !== ''): ?>
+                            <div class="form-check mt-2"><input class="form-check-input" type="checkbox" name="S[signature_clear]" value="1" id="cs-signature-clear"><label class="form-check-label small" for="cs-signature-clear">Remove the signature from PDFs</label></div>
+                            <?php endif; ?>
                         </div>
                     </div>
                 </div>
@@ -377,7 +393,7 @@ $this->registerJs(<<<'JS'
     document.querySelectorAll('input[type=file][data-preview]').forEach(function (inp) {
         inp.addEventListener('change', function () {
             var f = inp.files && inp.files[0], img = document.getElementById(inp.dataset.preview);
-            if (f && img && /^image\/(png|jpeg)$/.test(f.type)) { img.src = URL.createObjectURL(f); }
+            if (f && img && /^image\/(png|jpeg)$/.test(f.type)) { img.src = URL.createObjectURL(f); img.style.display = ''; }
         });
     });
     // WhatsApp: show / hide a key, copy the webhook URL, test the saved connection.

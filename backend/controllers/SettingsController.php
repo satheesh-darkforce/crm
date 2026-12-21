@@ -270,6 +270,22 @@ class SettingsController extends Controller
                 }
             }
 
+            // Form fields: show / hide / required per field (Form fields tab).
+            if (isset($post['ff']) && is_array($post['ff'])) {
+                foreach (\backend\components\FormFields::forms() as $fk => $cfg) {
+                    foreach ($cfg['fields'] as $attr => $f) {
+                        $p = $post['ff'][$fk][$attr] ?? null;
+                        if (!is_array($p)) {
+                            continue;
+                        }
+                        $req = !empty($p['req']) && ($f['canRequire'] ?? true);
+                        $values[\backend\components\FormFields::key($fk, $attr)] = empty($p['show'])
+                            ? \backend\components\FormFields::HIDDEN
+                            : ($req ? \backend\components\FormFields::REQUIRED : \backend\components\FormFields::SHOW);
+                    }
+                }
+            }
+
             // App password: blank = keep the saved one; "remove" clears it.
             if (!empty($post['smtp_password_clear'])) {
                 $values['smtp.password'] = '';
@@ -293,7 +309,10 @@ class SettingsController extends Controller
                 }
             }
 
-            foreach (['logo' => 'company.logo', 'letterhead' => 'company.letterhead'] as $input => $key) {
+            if (!empty($post['signature_clear'])) {
+                $values['company.signature'] = '';   // remove the stamp from PDFs
+            }
+            foreach (['logo' => 'company.logo', 'letterhead' => 'company.letterhead', 'signature' => 'company.signature'] as $input => $key) {
                 $file = UploadedFile::getInstanceByName($input);
                 if ($file) {
                     $path = $this->saveCompanyImage($file, $input, $errors);

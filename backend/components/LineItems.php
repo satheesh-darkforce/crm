@@ -140,7 +140,7 @@ class LineItems
                 continue;
             }
             if ($row['unit_price'] === '') {
-                $bad('enter the unit price' . ($p && (int)$p->price_on_request ? ' — this product is priced on request.' : '.'));
+                $bad('enter the unit price' . ($p && $p->sale_price === null ? ' (this product has no saved price).' : '.'));
                 continue;
             }
             if (!is_numeric($row['unit_price']) || (float)$row['unit_price'] < 0 || (float)$row['unit_price'] > 99999999) {

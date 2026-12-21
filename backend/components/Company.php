@@ -15,7 +15,8 @@ class Company
     private const DEFAULTS = [
         'name' => 'Green Divine', 'legalName' => 'Green Divine', 'tagline' => '', 'address' => '',
         'city' => '', 'state' => '', 'stateCode' => '', 'phone' => '', 'email' => '', 'website' => '',
-        'gstin' => '', 'logo' => 'images/logo.png', 'letterhead' => 'images/letterhead.png',
+        'gstin' => '', 'pan' => '', 'logo' => 'images/logo.png', 'letterhead' => 'images/letterhead.png',
+        'signature' => '',   // stamp / signature image printed above "Authorised signatory"
     ];
 
     public static function get(string $key): string

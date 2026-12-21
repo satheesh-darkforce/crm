@@ -155,7 +155,8 @@ class Lead extends ActiveRecord
 
     public function rules(): array
     {
-        return [
+        // Show / hide / required per field: Company Settings → Form fields.
+        return \backend\components\FormFields::rules('lead', $this, [
             [['client_name', 'company_name', 'email', 'contact_no', 'contact_no2', 'country', 'address',
               'contact_person_name', 'contact_person_mobile', 'contact_person_email', 'title', 'subject',
               'other_mode', 'industry', 'offering_service', 'reason', 'description', 'source_detail'], 'trim'],
@@ -220,7 +221,7 @@ class Lead extends ActiveRecord
                 'string', 'max' => 255],
             [['address', 'description', 'reason'], 'string'],
             [['meeting_attended_date', 'meeting_reported_date', 'created_date', 'converted_date_time', 'dropped_date_time'], 'safe'],
-        ];
+        ]);
     }
 
     public function scenarios(): array

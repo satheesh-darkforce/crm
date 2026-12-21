@@ -43,9 +43,8 @@
         var mrp = parseFloat($('#product-mrp').val());
         var gst = parseFloat($('#product-gst_rate').val()) || 0;
         var unit = $('#product-units').val();
-        $('.field-product-sale_price .p-req').toggle(!onRequest);
         if (isNaN(price)) {
-            $out.text(onRequest ? 'Shown as "Price on request" — the rate is entered on each quotation. A reference rate is optional.' : 'Enter a price to see the totals.');
+            $out.text(onRequest ? 'Shown as "Price on request" — the rate is entered on each quotation. A reference rate is optional.' : 'No price set — enter the rate on each quotation, proforma or invoice.');
             return;
         }
         var parts = [money(price) + (unit ? ' / ' + unit : '') + ' + ' + gst + '% GST = ' + money(price * (1 + gst / 100))];
@@ -113,10 +112,6 @@
         if ($f.length && $f.data('yiiActiveForm') && $('#' + id).val() !== '') { $f.yiiActiveForm('validateAttribute', id); }
     }
     $(document).on('change', '#product-item_type', function () { updateCodeLabel(); revalidate('product-hsn_code'); });
-    $(document).on('change', '#product-price_on_request', function () {
-        var $f = $('#product-form');
-        if ($f.data('yiiActiveForm')) { $f.yiiActiveForm('validateAttribute', 'product-sale_price'); }
-    });
 
     $(function () { updatePreview(); updateCodeLabel(); });
 })(jQuery);

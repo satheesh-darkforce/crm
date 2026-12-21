@@ -1482,12 +1482,13 @@ class ClientQuotationController extends Controller
             'odd-footer-name' => 'html_estFooter', 'odd-footer-value' => 1,
         ]);
 
-        $page();
-        $mpdf->WriteHTML($this->renderPartial('_pdf_items', [
-            'model'     => $quote,
-            'developer' => $developer,
-            'bank'      => \backend\models\BankDetail::find()->where(['status' => 1])->orderBy(['is_default' => SORT_DESC, 'id' => SORT_ASC])->one(),
-        ]));
+        // The quotation sheet: same layout as invoices and proformas (views/_ui/_pdf_doc.php).
+        $mpdf->AddPageByArray([
+            'margin-left' => 12, 'margin-right' => 12, 'margin-top' => 9, 'margin-bottom' => 12,
+            'margin-header' => 0, 'margin-footer' => 5,
+            'odd-header-value' => -1, 'odd-footer-value' => -1,
+        ]);
+        $mpdf->WriteHTML(\backend\components\DocPdf::html(\backend\components\DocPdf::fromQuotation($quote)));
 
         if ((int)$quote->include_images) {
             // Only products that have at least one usable image file.

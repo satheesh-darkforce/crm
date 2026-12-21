@@ -491,20 +491,12 @@ class InvoiceController extends Controller
         return $this->renderPartial('view', ['model' => $invoice]);
     }
 
-    /**
-     * Renders the same print template used by actionDownloadPdf, but as HTML
-     * with the browser print dialog auto-opened on load. Lets users print the
-     * exact layout of the downloaded PDF.
-     */
-    public function actionPrint(int $id): string
+    /** Print: the invoice PDF shown inline (the browser's viewer prints it). */
+    public function actionPrint(int $id)
     {
-        $invoice = $this->findModel($id);
-        $this->layout = false;
-        return $this->renderPartial('print', [
-            'model'     => $invoice,
-            'isPdf'     => false,
-            'autoPrint' => true,
-        ]);
+        // Opens the PDF in the browser, so what is printed is exactly the downloaded PDF.
+        [$fileName, $pdfContent] = $this->pdfFor($this->findModel($id));
+        return Yii::$app->response->sendContentAsFile($pdfContent, $fileName, ['mimeType' => 'application/pdf', 'inline' => true]);
     }
 
     public function actionDownloadPdf(int $id)
@@ -519,11 +511,6 @@ class InvoiceController extends Controller
      */
     public function pdfFor(Invoice $invoice): array
     {
-        $html = $this->renderPartial('print', [
-            'model' => $invoice,
-            'isPdf' => true,
-        ]);
-
         $clientName = '';
         if ($invoice->client) {
             $clientName = $invoice->client->company_name
@@ -534,22 +521,8 @@ class InvoiceController extends Controller
             . ' / ' . mb_substr($clientName, 0, 50)
             . ' (' . mb_substr((string) $invoice->title, 0, 100) . ')';
 
-        $tempDir = Yii::getAlias('@runtime/mpdf');
-        if (!is_dir($tempDir)) {
-            mkdir($tempDir, 0777, true);
-        }
-
-        // Zero margins matching Yii1 exactly
-        $mpdf = new \Mpdf\Mpdf([
-            'tempDir'       => $tempDir,
-            'format'        => 'A4',
-            'margin_left'   => 0,
-            'margin_right'  => 0,
-            'margin_top'    => 0,
-            'margin_bottom' => 0,
-        ]);
-        $mpdf->WriteHTML($html);
-        $pdfContent = $mpdf->Output($fileName . '.pdf', \Mpdf\Output\Destination::STRING_RETURN);
+        // Tax invoice / proforma layout shared with quotations (views/_ui/_pdf_doc.php).
+        $pdfContent = \backend\components\DocPdf::output(\backend\components\DocPdf::fromInvoice($invoice));
 
         // Slashes, quotes and control characters are not allowed in a file name.
         $safeName = trim(preg_replace('~[/:*?"<>|\x00-\x1F' . preg_quote('\\', '~') . ']+~u', '-', $fileName), " -.");

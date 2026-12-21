@@ -151,13 +151,15 @@ class SalesFlow
 
     private static function lineFor(Product $p, float $qty): array
     {
-        $price   = (float) $p->sale_price;
+        // No saved price: leave the rate empty so it is entered on the quotation, not saved as 0.
+        $priced  = $p->sale_price !== null && $p->sale_price !== '';
+        $price   = $priced ? (float) $p->sale_price : 0.0;
         $gross   = round($qty * $price, 2);
         $gstRate = (float) $p->gst_rate;
         $gst     = round($gross * $gstRate / 100, 2);
         return [
             'product_id' => (int) $p->id, 'description' => (string) $p->item_name, 'hsn_sac' => (string) $p->hsn_code,
-            'unit' => (string) $p->units, 'quantity' => $qty, 'unit_price' => $price, 'discount_percent' => 0.0,
+            'unit' => (string) $p->units, 'quantity' => $qty, 'unit_price' => $priced ? $price : '', 'discount_percent' => 0.0,
             'gst_rate' => $gstRate, 'gross' => $gross, 'discount_amount' => 0.0, 'taxable_amount' => $gross,
             'gst_amount' => $gst, 'line_total' => round($gross + $gst, 2),
         ];
