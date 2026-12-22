@@ -421,7 +421,23 @@ $menus = [
 $hiddenGroups = ['Domains', 'Domain Followups', 'Projects', 'Additional Works', 'Payslips', 'Inward Invoices',
     'DC (Delivery Challan)', 'Inward DC', 'Purchase Order', 'Proposals', 'Payroll Settings', 'Vendors',
     'Work Reports', 'Assets', 'IOT'];
-$presets = \backend\models\Developer::ACCESS_PRESETS;
+// Permissions that come with the employee's role are shown ticked and locked.
+$roleUser  = $developer->user_id ? \backend\models\User::findOne(['user_id' => $developer->user_id]) : null;
+$roleKey   = \backend\models\Developer::roleOf($roleUser, $developer);
+$roleInfo  = \backend\models\Developer::ROLES[$roleKey];
+$isAdminRole = in_array($roleKey, [\backend\models\Developer::ROLE_SUPERADMIN, \backend\models\Developer::ROLE_ADMIN], true);
+$yii1To2 = [];
+foreach (\common\components\UserAccess::getYii2ToYii1RouteMap() as $y2 => $y1s) {
+    foreach ($y1s as $y1) { $yii1To2[$y1][] = $y2; }
+}
+$fromRole = static function (string $path) use ($roleKey, $yii1To2, $isAdminRole): bool {
+    if ($isAdminRole) { return true; }
+    if (\backend\models\Developer::roleAllows($roleKey, $path)) { return true; }
+    foreach ($yii1To2[$path] ?? [] as $y2) {
+        if (\backend\models\Developer::roleAllows($roleKey, $y2)) { return true; }
+    }
+    return false;
+};
 ?>
 <div class="ui-page developer-access-permissions">
     <?php if (Yii::$app->session->hasFlash('success')): ?>
@@ -441,17 +457,17 @@ $presets = \backend\models\Developer::ACCESS_PRESETS;
     </div>
 
     <div class="card border-0 shadow-sm mb-3">
-        <div class="card-body py-3">
-            <div class="fw-semibold mb-1"><i class="fas fa-wand-magic-sparkles text-primary me-1"></i>Quick start — pick a role</div>
-            <div class="small text-muted mb-2">Ticks the usual permissions for that job — click more than one to combine (e.g. Marketing + Sales). Adjust any box below, then Save. Everyone already has their own attendance, leave, permissions and holidays.</div>
-            <div class="d-flex flex-wrap gap-2">
-                <?php foreach ($presets as $key => $preset): ?>
-                <button type="button" class="btn btn-sm btn-outline-primary js-apply-preset" data-preset="<?= $key ?>" title="<?= Html::encode($preset['hint']) ?>">
-                    <?= Html::encode($preset['label']) ?>
-                </button>
-                <?php endforeach; ?>
-                <button type="button" class="btn btn-sm btn-outline-secondary js-apply-preset" data-preset="">Clear all</button>
-            </div>
+        <div class="card-body py-3 d-flex flex-wrap align-items-center gap-2">
+            <span class="badge bg-primary-subtle text-primary-emphasis fs-6"><i class="fas fa-user-shield me-1"></i><?= Html::encode($roleInfo['label']) ?></span>
+            <span class="small text-muted">
+                <?= Html::encode($roleInfo['hint']) ?>.
+                <?php if ($isAdminRole): ?>
+                    This role already opens every menu<?= $roleKey === \backend\models\Developer::ROLE_ADMIN ? ' except Company Settings' : '' ?>, so nothing needs ticking here.
+                <?php else: ?>
+                    Locked ticks come with the role. Tick anything else to give this person extra access.
+                <?php endif; ?>
+                Change the role on <?= Html::a('Edit Employee', ['update', 'id' => $developer->id]) ?>.
+            </span>
         </div>
     </div>
     <div class="card border-0 shadow-sm">
@@ -479,14 +495,15 @@ $presets = \backend\models\Developer::ACCESS_PRESETS;
                                 <?php foreach ($group['menus'] as $item):
                                     $path    = $item['menu_path'];
                                     $label   = $item['menu_name'] !== '' ? $item['menu_name'] : 'List';
-                                    $checked = in_array($path, $permissions);
+                                    $byRole  = $fromRole($path);
+                                    $checked = $byRole || in_array($path, $permissions);
                                 ?>
-                                    <label class="d-flex align-items-center gap-1 small" style="white-space:nowrap">
+                                    <label class="d-flex align-items-center gap-1 small" style="white-space:nowrap"<?= $byRole ? ' title="Comes with the ' . Html::encode($roleInfo['label']) . ' role"' : '' ?>>
                                         <input type="checkbox"
-                                               name="accessoptions[]"
+                                               <?= $byRole ? '' : 'name="accessoptions[]"' ?>
                                                value="<?= Html::encode($path) ?>"
                                                class="row-check"
-                                               <?= $checked ? 'checked' : '' ?>>
+                                               <?= $checked ? 'checked' : '' ?> <?= $byRole ? 'disabled' : '' ?>>
                                         <?= Html::encode($label) ?>
                                     </label>
                                 <?php endforeach; ?>
@@ -506,21 +523,7 @@ $presets = \backend\models\Developer::ACCESS_PRESETS;
     </div>
 </div>
 
-<?php $presetJson = \yii\helpers\Json::htmlEncode(array_map(static fn($p) => $p['perms'], $presets)); ?>
 <?php $this->registerJs(<<<JS
-var PRESETS = {$presetJson};
-document.querySelectorAll('.js-apply-preset').forEach(function (btn) {
-    btn.addEventListener('click', function () {
-        var perms = PRESETS[btn.dataset.preset] || [];
-        // Visible rows only — permissions for hidden modules are left as they are.
-        // A role ADDS its permissions (so roles combine); "Clear all" unticks everything.
-        var clear = btn.dataset.preset === '';
-        document.querySelectorAll('tr:not(.perm-hidden-module) .row-check').forEach(function (cb) {
-            if (clear) { cb.checked = false; } else if (perms.indexOf(cb.value) !== -1) { cb.checked = true; }
-        });
-        if (window.Swal) { Swal.fire({toast: true, position: 'top-end', icon: 'info', title: clear ? 'All permissions cleared' : btn.textContent.trim() + ' permissions added — review and Save', showConfirmButton: false, timer: 2600}); }
-    });
-});
 document.querySelector('.js-toggle-hidden').addEventListener('click', function () {
     var rows = document.querySelectorAll('.perm-hidden-module'), show = rows.length && rows[0].classList.contains('d-none');
     rows.forEach(function (r) { r.classList.toggle('d-none', !show); });
@@ -528,12 +531,12 @@ document.querySelector('.js-toggle-hidden').addEventListener('click', function (
 });
 document.querySelector('.checkAll').addEventListener('change', function () {
     var checked = this.checked;
-    document.querySelectorAll('.row-check, .checkAllRow').forEach(function (cb) { cb.checked = checked; });
+    document.querySelectorAll('.row-check:not(:disabled), .checkAllRow').forEach(function (cb) { cb.checked = checked; });
 });
 
 document.querySelectorAll('.checkAllRow').forEach(function (rowCb) {
     rowCb.addEventListener('change', function () {
-        var boxes = this.closest('tr').querySelectorAll('.row-check');
+        var boxes = this.closest('tr').querySelectorAll('.row-check:not(:disabled)');
         boxes.forEach(function (cb) { cb.checked = rowCb.checked; });
     });
 });

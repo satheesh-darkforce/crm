@@ -155,7 +155,9 @@ class DeveloperController extends Controller
                 return $this->render('create', compact('developer', 'user', 'suggestedEmpCode'));
             }
 
-            $user->usertype = User::TYPE_DEVELOPER;
+            // Role picked on the form (Super admin / Admin / Employee / HR).
+            $role = $this->postedRole($post, Developer::ROLE_EMPLOYEE);
+            $user->usertype = Developer::userTypeFor($role);
             $user->status   = 1;
             $user->force_password_change = !empty($post['force_change']) ? 1 : 0;
             $user->setPassword($rawPassword);
@@ -172,16 +174,7 @@ class DeveloperController extends Controller
             $developer->load($post, 'Developer');
             $developer->user_id = $user->user_id;
             $developer->status  = 1;
-
-            // Role & access chosen on the form (Developer::ACCESS_PRESETS) — one or more,
-            // e.g. Marketing + Sales; their permissions are combined.
-            $perms = [];
-            foreach ((array)($post['access_preset'] ?? []) as $preset) {
-                $perms = array_merge($perms, Developer::ACCESS_PRESETS[(string)$preset]['perms'] ?? []);
-            }
-            if ($perms) {
-                $developer->access_permissions = implode(',', array_values(array_unique($perms)));
-            }
+            $developer->role    = $role;
 
             // Emp code resolution. "Auto" = the field is blank, or still holds the
             // code we offered — i.e. the user did not choose it themselves.
@@ -241,6 +234,26 @@ class DeveloperController extends Controller
         return $this->render('create', compact('developer', 'user', 'suggestedEmpCode'));
     }
 
+    /** Roles the signed-in user may hand out (Super admin: all; Admin: all but Super admin). */
+    private function assignableRoles(): array
+    {
+        return Developer::assignableRoles(Yii::$app->user->identity);
+    }
+
+    /** Whether the signed-in user may change this employee's role. */
+    private function canChangeRole(string $currentRole, Developer $developer): bool
+    {
+        $me = Yii::$app->user->identity;
+        return in_array($currentRole, $this->assignableRoles(), true)
+            && !($me && $developer->user_id && (int) $developer->user_id === (int) $me->user_id);
+    }
+
+    /** Role posted on the form when it is one the user may hand out, else $fallback. */
+    private function postedRole(array $post, string $fallback): string
+    {
+        $role = (string) ($post['role'] ?? '');
+        return in_array($role, $this->assignableRoles(), true) ? $role : $fallback;
+    }
     public function actionUpdate(int $id): string|Response
     {
         // Allow editing both active employees (status=1) and ex-employees (status=0).
@@ -256,8 +269,21 @@ class DeveloperController extends Controller
         }
 
         $existingPhoto = $developer->profile_photo;
+        $oldRole       = Developer::roleOf($user, $developer);
 
         if ($developer->load(Yii::$app->request->post())) {
+            // Role change (only by someone allowed to hand that role out, never on
+            // your own login, and an Admin cannot touch a Super admin).
+            $accessNote = '';
+            $newRole    = $oldRole;
+            if ($this->canChangeRole($oldRole, $developer)) {
+                $newRole = $this->postedRole(Yii::$app->request->post(), $oldRole);
+            }
+            $developer->role = $newRole;
+            $roleChanged     = $newRole !== $oldRole;
+            if ($roleChanged) {
+                $accessNote = ' Role changed to ' . Developer::ROLES[$newRole]['label'] . '.';
+            }
             // Optional password update (Yii1 resetpassword parity).
             // If left blank, the existing password is kept.
             $req         = Yii::$app->request;
@@ -321,6 +347,12 @@ class DeveloperController extends Controller
 
             if ($developer->save()) {
                 $loginNote = '';
+                if ($user && ($roleChanged || $creatingLogin)) {
+                    $user->usertype = Developer::userTypeFor($newRole);
+                    if (!$changePassword && !$usernameChange && !$creatingLogin) {
+                        $user->save(false);
+                    }
+                }
                 if ($user && ($changePassword || $usernameChange || $creatingLogin)) {
                     if ($changePassword) {
                         $user->setPassword($rawPassword);
@@ -336,7 +368,7 @@ class DeveloperController extends Controller
                     $loginNote = $creatingLogin ? ' Login created — username “' . $user->username . '”.'
                         : ($usernameChange ? ' New username: “' . $user->username . '”.' : '') . ($changePassword ? ' Password changed.' : '');
                 }
-                Yii::$app->session->setFlash('success', 'Employee updated.' . $loginNote);
+                Yii::$app->session->setFlash('success', 'Employee updated.' . $loginNote . $accessNote);
                 // JS location.replace() instead of a 302 → drops /update out of
                 // browser history so View ↔ Edit back-button loop can't happen.
                 // See memory: history_loop_replace_pattern (three-leg fix).

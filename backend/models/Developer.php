@@ -35,6 +35,7 @@ use yii\db\Expression;
  * @property string $emp_pin
  * @property int    $team
  * @property int    $department
+ * @property string $role        employee | hr (admin / superadmin mirror user.usertype 4 / 1)
  * @property int    $leader
  * @property int    $branch
  * @property string $doj
@@ -93,79 +94,100 @@ class Developer extends ActiveRecord
     public static array $teams       = [1 => 'Office', 2 => 'Field / Installation'];
 
     /**
-     * Ready-made access for a new employee, in the same route format the Access
-     * Permissions page ticks (so a preset shows up there and can be fine-tuned).
-     * Everyone also gets the defaults in UserAccess::getDeveloperDefaultAccess()
-     * (own attendance, leave, permissions, holidays).
+     * The four login roles. Super admin and Admin are stored on the login
+     * (user.usertype 1 / 4); Employee and HR are developer logins (usertype 2)
+     * told apart by developer.role.
+     *   superadmin — everything, Company Settings included
+     *   admin      — everything except Company Settings
+     *   employee   — leads, projects, quotations, invoices (full CRUD)
+     *   hr         — attendance, leave, permissions, holidays and salary
+     * Everyone with an employee profile also keeps their own attendance, leave,
+     * permissions and holidays (UserAccess::getDeveloperDefaultAccess()).
      */
-    public const ACCESS_PRESETS = [
-        'sales' => [
-            'label' => 'Sales',
-            'hint'  => 'Own & assigned leads, follow-ups, clients, quotations, product catalogue',
-            'perms' => [
-                'lead/myleads', 'lead/assigned', 'lead/create', 'lead/update', 'lead/view', 'lead/changestatus', 'lead/addtoclient',
-                'lead/converted', 'lead/dropped',   // their own won / lost history (non-managers only see their own)
-                'leadfollowers/admin', 'leadfollowers/create', 'leadfollowers/update', 'leadfollowers/view', 'lead/changefollowupstatus', 'leadfollowers/viewattachments',
-                'client/admin', 'client/create', 'client/update', 'client/view',
-                'client-quotation/index', 'client-quotation/create', 'client-quotation/update', 'client-quotation/add-child',
-                'product/index', 'product/stock',
-                'review/request', 'review/feedback',
-                'mail/send', 'mail/index',
-            ],
+    const ROLE_SUPERADMIN = 'superadmin';
+    const ROLE_ADMIN      = 'admin';
+    const ROLE_EMPLOYEE   = 'employee';
+    const ROLE_HR         = 'hr';
+
+    public const ROLES = [
+        self::ROLE_SUPERADMIN => ['label' => 'Super admin', 'hint' => 'Every menu, including Company Settings'],
+        self::ROLE_ADMIN      => ['label' => 'Admin',       'hint' => 'Every menu except Company Settings'],
+        self::ROLE_EMPLOYEE   => ['label' => 'Employee',    'hint' => 'Leads, projects, quotations and invoices — add, edit, view, delete'],
+        self::ROLE_HR         => ['label' => 'HR',          'hint' => 'Attendance, leave, permissions, holidays and salary'],
+    ];
+
+    /**
+     * Routes each developer-login role opens (Yii2 "controller/action"; "controller/*"
+     * = every action of that controller). Admin / Super admin need no list.
+     */
+    public const ROLE_ROUTES = [
+        self::ROLE_EMPLOYEE => [
+            // Leads: own + assigned leads with every action (Manage Leads — all
+            // leads — stays with admins).
+            'lead/my-leads', 'lead/assigned', 'lead/view-assigned', 'lead/create', 'lead/update', 'lead/view', 'lead/delete',
+            'lead/change-status', 'lead/change-lead-status', 'lead/change-followup-status', 'lead/add-to-client',
+            'lead/delete-attachment', 'lead/converted', 'lead/dropped', 'lead/create-quotation',
+            'lead-followers/*',
+            // Projects (project board / list and the project module).
+            'lead/projects', 'lead/change-stage', 'lead/change-project-stage', 'project/*',
+            // Billing accounts, quotations, invoices, proforma, payments received.
+            'client/*', 'client-quotation/*', 'invoice/*', 'bank-detail/index', 'bank-detail/view',
+            // Picking products on quotations / invoices; emailing documents.
+            'product/index', 'product/stock', 'mail/send', 'mail/index', 'review/request',
         ],
-        'accounts' => [
-            'label' => 'Accounts',
-            'hint'  => 'Invoices, proforma, payments received, GST report, bank details, stock & dispatch',
-            'perms' => [
-                'invoice/admin', 'invoice/create', 'invoice/view', 'invoice/addinvoice', 'invoice/confirminvoice', 'invoice/downloadinvoicepdf',
-                'invoice/printinvoice', 'invoice/converttoinvoice', 'invoice/monthlyreport', 'invoice/updatetds', 'invoice/proforma', 'invoice/addproformainvoice',
-                'invoicereceipt/admin', 'invoicereceipt/create', 'invoicereceipt/view', 'invoicereceipt/addreceipt', 'invoicereceipt/downloadinvoicepdf',
-                'client/admin', 'client/view', 'client-quotation/index', 'client-quotation/create-invoice', 'client-quotation/create-proforma', 'bankdetails/admin', 'bankdetails/view',
-                'product/index', 'product/stock-adjust', 'invoice/dispatch',
-                'mail/send', 'mail/index',
-            ],
-        ],
-        'marketing' => [
-            'label' => 'Marketing',
-            'hint'  => 'All leads and lead insights (sources, conversion), add & follow up leads, catalogue, clients view-only, customer reviews & complaints',
-            'perms' => [
-                'lead/admin', 'lead/create', 'lead/update', 'lead/view', 'lead/myleads', 'lead/changestatus',
-                'lead/converted', 'lead/dropped',
-                'leadfollowers/admin', 'leadfollowers/create', 'leadfollowers/update', 'leadfollowers/view', 'lead/changefollowupstatus', 'leadfollowers/viewattachments',
-                'client/admin', 'client/view',
-                'product/index',
-                'review/index', 'review/feedback', 'review/update', 'review/export', 'review/pages', 'review/request',
-            ],
-        ],
-        'marketing' => [
-            'label' => 'Marketing',
-            'hint'  => 'All leads and lead insights (sources, conversion), add & follow up leads, catalogue, clients view-only, customer reviews & complaints',
-            'perms' => [
-                'lead/admin', 'lead/create', 'lead/update', 'lead/view', 'lead/myleads', 'lead/changestatus',
-                'lead/converted', 'lead/dropped',
-                'leadfollowers/admin', 'leadfollowers/create', 'leadfollowers/update', 'leadfollowers/view', 'lead/changefollowupstatus', 'leadfollowers/viewattachments',
-                'client/admin', 'client/view',
-                'product/index',
-                'review/index', 'review/feedback', 'review/update', 'review/export', 'review/pages', 'review/request',
-            ],
-        ],
-        'field' => [
-            'label' => 'Field / Installation',
-            'hint'  => 'Attendance, leave and holidays, plus the product catalogue',
-            'perms' => ['product/index', 'product/stock'],
+        self::ROLE_HR => [
+            // Attendance for everyone.
+            'attendance/index', 'attendance/view', 'attendance/monthly-attendance', 'attendance/monthly-attendance-export',
+            'attendance/change-attendance', 'attendance/update-remarks', 'attendance/leave-settings',
+            'attendance/live', 'attendance/live-all-data', 'attendance/verify-attendance', 'attendance/publish-attendance',
+            'attendance/attendance-verification',
+            // Leave, permissions, holidays.
+            'leave/*', 'permission/*', 'holiday/*',
+            // Salary: employee records (salary details), payslips, allowances / deductions.
+            'developer/index', 'developer/view', 'developer/update', 'developer/ex-employees',
+            'developer/create-payslip', 'developer/generate-payslip',
+            'payslip/*', 'payslip-upload/*', 'salary-allowance/*',
         ],
     ];
 
-    /** Preset that fits a department (used when nothing is chosen). */
-    public static function presetForDepartment(?int $department): ?string
+    /** Role key of a login (user row), with its employee profile if any. */
+    public static function roleOf(?\backend\models\User $user, ?self $dev = null): string
     {
-        return match ($department) {
-            1       => 'sales',
-            4       => 'accounts',
-            9       => 'marketing',
-            2, 6, 7 => 'field',
-            default => null,
+        if ($user && $user->isAdmin())    { return self::ROLE_SUPERADMIN; }
+        if ($user && $user->isSubAdmin()) { return self::ROLE_ADMIN; }
+        $role = $dev ? (string) $dev->role : '';
+        if (!$user) {   // no login yet: the role saved on the profile
+            return isset(self::ROLES[$role]) ? $role : self::ROLE_EMPLOYEE;
+        }
+        return isset(self::ROLE_ROUTES[$role]) ? $role : self::ROLE_EMPLOYEE;
+    }
+
+    /** Roles $me may hand out: Super admin → all four; Admin → all but Super admin; others none. */
+    public static function assignableRoles(?\backend\models\User $me): array
+    {
+        if ($me && $me->isAdmin())    { return array_keys(self::ROLES); }
+        if ($me && $me->isSubAdmin()) { return [self::ROLE_ADMIN, self::ROLE_EMPLOYEE, self::ROLE_HR]; }
+        return [];
+    }
+    /** user.usertype that goes with a role. */
+    public static function userTypeFor(string $role): int
+    {
+        return match ($role) {
+            self::ROLE_SUPERADMIN => \backend\models\User::TYPE_ADMIN,
+            self::ROLE_ADMIN      => \backend\models\User::TYPE_SUBADMIN,
+            default               => \backend\models\User::TYPE_DEVELOPER,
         };
+    }
+
+    /** Whether $route is opened by the developer-login role $role. */
+    public static function roleAllows(string $role, string $route): bool
+    {
+        $list = self::ROLE_ROUTES[$role] ?? [];
+        if (in_array($route, $list, true)) {
+            return true;
+        }
+        $ctrl = strstr($route, '/', true);
+        return $ctrl !== false && in_array($ctrl . '/*', $list, true);
     }
     public static array $employmentTypes = [1 => 'Trainee', 2 => 'Employed'];
 

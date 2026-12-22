@@ -847,8 +847,9 @@ class LeadController extends Controller
         $userId = (int)Yii::$app->user->id;
         switch ($list) {
             case 'my-leads':
-                $query->andWhere(['lead.status' => Lead::STATUS_ACTIVE, 'lead.created_by' => $userId])
-                    ->andWhere(['in', 'lead.id', LeadFollowers::find()->select('lead_id')->where(['status' => 1])]);
+                // Every lead I created — a follow-up is optional, so leads without
+                // one must still show (the old Yii1 list required a follow-up row).
+                $query->andWhere(['lead.status' => Lead::STATUS_ACTIVE, 'lead.created_by' => $userId]);
                 break;
             case 'assigned':
                 $query->andWhere(['lead.status' => Lead::STATUS_ACTIVE])

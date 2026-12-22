@@ -286,10 +286,10 @@ class User extends ActiveRecord implements IdentityInterface
     public function getTypeName(): string
     {
         return match ((int)$this->usertype) {
-            self::TYPE_ADMIN     => 'Admin',
+            self::TYPE_ADMIN     => 'Super admin',
             self::TYPE_DEVELOPER => 'Developer',
             self::TYPE_CLIENT    => 'Client',
-            self::TYPE_SUBADMIN  => 'Sub-Admin',
+            self::TYPE_SUBADMIN  => 'Admin',
             default              => 'Unknown',
         };
     }

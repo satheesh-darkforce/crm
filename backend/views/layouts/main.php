@@ -19,6 +19,8 @@ $isAdmin    = $user && $user->isAdmin();
 $isSubAdmin = $user && $user->isSubAdmin();
 $isDev      = $user && $user->isDeveloper();
 $isClient   = $user && $user->isClient();
+// HR role (employee login with the HR role) gets the company-wide HR menu heading.
+$isHrRole   = $isDev && \backend\models\Developer::roleOf($user, UserAccess::developerFor($user)) === \backend\models\Developer::ROLE_HR;
 
 // Pending counts for badge indicators.
 // Matches Yii1 condition exactly (developer_header.php):
@@ -28,14 +30,9 @@ $isClient   = $user && $user->isClient();
 $pendingLeaves = 0;
 $openLeads     = 0;
 $canSeeAllLeaves = $isAdmin || $isSubAdmin;
-if (!$canSeeAllLeaves && $user && $user->isDeveloper()) {
-    $devModel = $user->developer;
-    if ($devModel && !empty($devModel->access_permissions)) {
-        $devPerms = array_map('trim', explode(',', $devModel->access_permissions));
-        // Accept either the Yii1 permission slug or the Yii2 route form.
-        $canSeeAllLeaves = in_array('leaverequests/allleaverequests', $devPerms, true)
-                       || in_array('leave/index', $devPerms, true);
-    }
+if (!$canSeeAllLeaves && $isDev) {
+    // HR role or an explicit grant (Yii1 slug or Yii2 route) — never the defaults.
+    $canSeeAllLeaves = UserAccess::checkSpecificMenuAccess('leave/index');
 }
 if ($canSeeAllLeaves) {
     $pendingLeaves = (int) Yii::$app->db
@@ -587,7 +584,7 @@ $navAria   = fn(string $id): string => $id === $activeNav ? 'true' : 'false';
     ?>
     <?php if ($showAttendanceMenu): ?>
     <a class="nav-group-toggle" data-bs-toggle="collapse" href="#nav-attendance" aria-expanded="<?= $navAria('nav-attendance') ?>">
-        <span class="sidebar-icon"><i class="fas fa-user-clock"></i></span> <?= ($isAdmin || $isSubAdmin) ? 'HR' : 'My Attendance' ?>
+        <span class="sidebar-icon"><i class="fas fa-user-clock"></i></span> <?= ($isAdmin || $isSubAdmin || $isHrRole) ? 'HR' : 'My Attendance' ?>
         <?= $pendingLeaves > 0 ? '<span class="badge bg-danger">' . $pendingLeaves . '</span>' : '' ?>
         <span class="arrow"><i class="fas fa-caret-right"></i></span>
     </a>
@@ -628,6 +625,9 @@ $navAria   = fn(string $id): string => $id === $activeNav ? 'true' : 'false';
             <!-- Developer / Client: Yii1 developer_header layout with access checks -->
             <?php if ($nav('attendance/index')): ?>
             <a class="nav-link" href="<?= \yii\helpers\Url::to(['/attendance/index']) ?>">All Attendance</a>
+            <?php endif; ?>
+            <?php if ($nav('attendance/live')): ?>
+            <a class="nav-link" href="<?= \yii\helpers\Url::to(['/attendance/live']) ?>">Live Attendance</a>
             <?php endif; ?>
             <?php if ($nav('attendance/my-attendance')): ?>
             <a class="nav-link" href="<?= \yii\helpers\Url::to(['/attendance/my-attendance']) ?>">My Attendance</a>

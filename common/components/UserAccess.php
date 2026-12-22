@@ -4,7 +4,6 @@ namespace common\components;
 
 use backend\models\ClientModel;
 use backend\models\Developer;
-use backend\models\Employee;
 use backend\models\User;
 use Yii;
 
@@ -16,9 +15,11 @@ use Yii;
  *   UserAccess::checkAccess('invoice/create')        // current user
  *
  * Rules:
- *   - Admin (usertype=1):     always TRUE
- *   - Sub-admin (usertype=4): TRUE if route is in Employee.access_menus (serialized array)
- *   - Developer (usertype=2): TRUE if route is in default list OR in developer.access_permissions
+ *   - Super admin (usertype=1): always TRUE
+ *   - Admin (usertype=4):       TRUE except SUPERADMIN_ONLY routes (Company Settings)
+ *   - Developer (usertype=2):   TRUE if route is in the default list, OR opened by the
+ *                               role (Developer::ROLE_ROUTES — Employee / HR), OR in
+ *                               developer.access_permissions (extra, per person)
  *   - Client (usertype=3):    TRUE if route is in client.access_permissions
  *   - Guest:                  always FALSE
  */
@@ -600,6 +601,26 @@ class UserAccess
         ];
     }
 
+    /** Screens only a Super admin may open (Admins get everything else). */
+    public const SUPERADMIN_ONLY = ['settings/company', 'settings/test-whatsapp'];
+
+    public static function isSuperAdminOnly(string $route): bool
+    {
+        return in_array($route, self::SUPERADMIN_ONLY, true);
+    }
+
+    /** Active employee profile of a login, cached per request (checkAccess runs often). */
+    private static array $devCache = [];
+
+    public static function developerFor(User $user): ?Developer
+    {
+        $id = (int) $user->user_id;
+        if (!array_key_exists($id, self::$devCache)) {
+            self::$devCache[$id] = Developer::findOne(['user_id' => $id, 'status' => 1]);
+        }
+        return self::$devCache[$id];
+    }
+
     /** Whether the AMC module is switched on (params['features.amc']). */
     public static function isAmcEnabled(): bool
     {
@@ -655,9 +676,13 @@ class UserAccess
         /** @var User $user */
         $user = Yii::$app->user->identity;
 
-        // Admin — full access
+        // Super admin — full access
         if ($user->isAdmin()) {
             return true;
+        }
+        // Admin — everything except the super-admin-only screens (Company Settings).
+        if ($user->isSubAdmin()) {
+            return !self::isSuperAdminOnly($route);
         }
 
         // Implicit children: if the user has the parent route granted, these
@@ -784,30 +809,7 @@ class UserAccess
             }
         }
 
-        // Sub-admin — check Employee.access_menus (PHP serialized array)
-        // Mirrors Yii1: Employee.access_menus stores serialized array of Yii1-format routes
-        if ($user->isSubAdmin()) {
-            $employee = Employee::findOne(['user_id' => $user->user_id, 'status' => 1]);
-            if ($employee && !empty($employee->access_menus)) {
-                $menus = @unserialize($employee->access_menus);
-                if (is_array($menus)) {
-                    // Check Yii2 route directly
-                    if (in_array($route, $menus, true)) {
-                        return true;
-                    }
-                    // Check Yii1 equivalents (DB may store Yii1-format routes)
-                    $yii1Routes = static::getYii2ToYii1RouteMap()[$route] ?? [];
-                    foreach ($yii1Routes as $yii1Route) {
-                        if (in_array($yii1Route, $menus, true)) {
-                            return true;
-                        }
-                    }
-                }
-            }
-            return false;
-        }
-
-        // Developer — default access + custom permissions from DB
+        // Developer — default access + role (Employee / HR) + extra permissions from DB
         if ($user->isDeveloper()) {
             // Check default permissions first
             $defaults = static::getDeveloperDefaultAccess();
@@ -815,8 +817,12 @@ class UserAccess
                 return true;
             }
 
+            $developer = static::developerFor($user);
+            if ($developer && Developer::roleAllows(Developer::roleOf($user, $developer), $route)) {
+                return true;
+            }
+
             // Check custom permissions stored in developer.access_permissions
-            $developer = Developer::findOne(['user_id' => $user->user_id, 'status' => 1]);
             if ($developer) {
                 // Special check for accounts portal access (Python & React app)
                 if ($route === 'accounts_portal_access') {
@@ -888,7 +894,10 @@ class UserAccess
             return false;
         }
 
-        $developer = Developer::findOne(['user_id' => $user->user_id, 'status' => 1]);
+        $developer = static::developerFor($user);
+        if ($developer && Developer::roleAllows(Developer::roleOf($user, $developer), $route)) {
+            return true;
+        }
         if ($developer && !empty($developer->access_permissions)) {
             $permissions = array_map('trim', explode(',', $developer->access_permissions));
 

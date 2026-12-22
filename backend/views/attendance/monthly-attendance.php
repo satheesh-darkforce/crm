@@ -37,6 +37,9 @@ foreach (['developer_id', 'team', 'branch', 'ex_employee', 'year', 'month'] as $
 }
 
 // Per-cell leave-type → label/colour, mirrors Yii1 Utility::get_leave_status mapping
+// HR role (or an explicit grant) may correct attendance like an admin.
+$canChangeAtt = \common\components\UserAccess::checkSpecificMenuAccess('attendance/change-attendance');
+
 $leaveLabel = [
     1 => ['P',  '#047716'],  // Present
     2 => ['OD', '#ec971f'],  // On Duty
@@ -446,10 +449,10 @@ $leaveLabel = [
                             // Yii1 parity: lock cells once the month's payslip has been generated.
                             $cellMonthKey = date('Y-m', strtotime($date));
                             $monthLocked  = !empty($lockedMonths[$cellMonthKey]);
-                            $cellHref = ($isAdmin && $da && !$monthLocked)
+                            $cellHref = (($isAdmin || $canChangeAtt) && $da && !$monthLocked)
                                 ? Url::to(array_merge(['change-attendance', 'id' => $da->id], $attFilters))
                                 : null;
-                            $cellOpensRemarks = (!$isAdmin && $da && !$monthLocked);
+                            $cellOpensRemarks = (!$isAdmin && !$canChangeAtt && $da && !$monthLocked);
                         ?>
                         <td class="att-day">
                             <?php if ($da): ?>

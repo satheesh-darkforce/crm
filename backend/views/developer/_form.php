@@ -116,36 +116,35 @@ $isUpdate = $isUpdate ?? false;
                                 <label class="form-check-label" for="dev-force-change">Ask the employee to choose their own password at the next login</label>
                             </div>
                         </div>
-                        <?php if (!$isUpdate):
-                            $presetChoice = array_map('strval', (array)Yii::$app->request->post('access_preset', [])); ?>
-                        <div class="col-12">
-                            <label class="form-label mb-1">Role &amp; access <span class="text-muted fw-normal">(tick one or more)</span></label>
-                            <div class="form-text mt-0 mb-2">What they can open after signing in — e.g. tick <strong>Marketing</strong> and <strong>Sales</strong> for someone who does both. The department you pick below ticks its role for you; fine-tune later under Access Permissions. Nothing ticked = only their own attendance, leave and holidays.</div>
-                            <div class="d-flex flex-wrap gap-2" role="group" aria-label="Role and access">
-                                <?php foreach (Developer::ACCESS_PRESETS as $key => $preset): ?>
-                                <label class="btn btn-sm btn-outline-primary text-start" style="max-width:260px" title="<?= Html::encode($preset['hint']) ?>">
-                                    <input type="checkbox" class="form-check-input me-1 js-access-preset" name="access_preset[]" value="<?= $key ?>" <?= in_array($key, $presetChoice, true) ? 'checked' : '' ?>>
-                                    <strong><?= Html::encode($preset['label']) ?></strong>
-                                    <span class="d-block small opacity-75 fw-normal"><?= Html::encode($preset['hint']) ?></span>
-                                </label>
-                                <?php endforeach; ?>
-                            </div>
-                        </div>
                         <?php
-                        $deptPresets = \yii\helpers\Json::htmlEncode(array_combine(array_keys(Developer::$departments), array_map(fn($d) => Developer::presetForDepartment($d) ?? '', array_keys(Developer::$departments))));
-                        $this->registerJs(<<<JS
-(function ($) {
-    var map = {$deptPresets}, auto = null;
-    // The department ticks its matching role; roles ticked by hand are left alone.
-    $('#developer-department').on('change', function () {
-        if (auto) { var prev = $('.js-access-preset[value="' + auto + '"]'); if (prev.data('auto')) { prev.prop('checked', false).data('auto', false); } }
-        auto = map[$(this).val()] || null;
-        if (auto) { var box = $('.js-access-preset[value="' + auto + '"]'); if (!box.prop('checked')) { box.prop('checked', true).data('auto', true); } }
-    });
-    $('.js-access-preset').on('change', function () { $(this).data('auto', false); });
-})(jQuery);
-JS);
-                        endif; ?>
+                        // Login role — decides which menus they see (Developer::ROLES).
+                        $me          = Yii::$app->user->identity;
+                        $curRole     = Developer::roleOf($isUpdate ? $user : null, $isUpdate ? $developer : null);
+                        $assignable  = Developer::assignableRoles($me);
+                        $isSelf      = $isUpdate && $me && $developer->user_id && (int) $developer->user_id === (int) $me->user_id;
+                        $roleLocked  = $isSelf || !in_array($curRole, $assignable, true);
+                        $pickedRole  = (string) Yii::$app->request->post('role', $curRole);
+                        if (!in_array($pickedRole, $assignable, true)) { $pickedRole = $curRole; }
+                        ?>
+                        <div class="col-12">
+                            <label class="form-label mb-1">Role <span class="text-danger">*</span></label>
+                            <?php if ($roleLocked): ?>
+                                <div class="form-control form-control-sm bg-light"><?= Html::encode(Developer::ROLES[$curRole]['label']) ?> <span class="text-muted small">— <?= Html::encode(Developer::ROLES[$curRole]['hint']) ?></span></div>
+                                <div class="form-text"><?= $isSelf ? 'You cannot change your own role.' : ($assignable ? 'Only a Super admin can change this role.' : 'Only an Admin or Super admin can change the role.') ?></div>
+                            <?php else: ?>
+                                <div class="form-text mt-0 mb-2">Decides which menus they see after signing in. Everyone also keeps their own attendance, leave, permissions and holidays.</div>
+                                <div class="d-flex flex-wrap gap-2" role="radiogroup" aria-label="Role">
+                                    <?php foreach (Developer::ROLES as $rk => $r): if (!in_array($rk, $assignable, true)) { continue; } ?>
+                                    <label class="btn btn-sm btn-outline-primary text-start js-role-opt<?= $rk === $pickedRole ? ' active' : '' ?>" style="max-width:240px">
+                                        <input type="radio" class="form-check-input me-1" name="role" value="<?= $rk ?>" <?= $rk === $pickedRole ? 'checked' : '' ?>>
+                                        <strong><?= Html::encode($r['label']) ?></strong>
+                                        <span class="d-block small opacity-75 fw-normal"><?= Html::encode($r['hint']) ?></span>
+                                    </label>
+                                    <?php endforeach; ?>
+                                </div>
+                                <?php $this->registerJs("jQuery(document).on('change', 'input[name=role]', function () { jQuery('.js-role-opt').removeClass('active'); jQuery(this).closest('.js-role-opt').addClass('active'); });"); ?>
+                            <?php endif; ?>
+                        </div>
                     </div>
                 </div>
             </div>
