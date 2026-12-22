@@ -134,6 +134,8 @@ class Developer extends ActiveRecord
             'client/*', 'client-quotation/*', 'invoice/*', 'bank-detail/index', 'bank-detail/view',
             // Picking products on quotations / invoices; emailing documents.
             'product/index', 'product/stock', 'mail/send', 'mail/index', 'review/request',
+            // WhatsApp inbox (only chats on their own / assigned leads).
+            'whatsapp/index',
         ],
         self::ROLE_HR => [
             // Attendance for everyone.

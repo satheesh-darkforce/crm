@@ -1,7 +1,7 @@
 /**
  * WhatsApp chat panel (offcanvas #wa-drawer, views/whatsapp/_drawer.php).
  *
- * Open:  any [.js-wa-open][data-url] → loads views/whatsapp/_chat.php into the panel.
+ * Open:  any [.js-wa-open][data-url] (or WaChat.open(url)) → loads views/whatsapp/_chat.php into the panel.
  * While open, new messages and delivery ticks are fetched every POLL_MS.
  * Loaded by LeadAsset after page-ui.js (window.PageUI).
  */
@@ -56,12 +56,22 @@
     function stopPolling() { if (timer) { clearInterval(timer); timer = null; } }
 
     function open(url) {
-        var el = document.getElementById('wa-drawer');
-        if (!el) { return; }
-        var $body = $(el).find('.wa-drawer-body');
+        // The inbox has a chat pane beside the list (#wa-pane); use it when it is on screen,
+        // otherwise (other pages, small screens) slide the panel in from the right.
+        var pane = document.getElementById('wa-pane'), el = document.getElementById('wa-drawer'), $body;
+        if (pane && pane.offsetParent !== null) {
+            $body = $(pane);
+            if (el) { $(el).find('.wa-drawer-body').empty(); }
+        } else if (el) {
+            $body = $(el).find('.wa-drawer-body');
+            if (pane) { $(pane).find('#wa-chat').remove(); }
+            bootstrap.Offcanvas.getOrCreateInstance(el).show();
+        } else {
+            return;
+        }
         $body.html('<div class="wa-loading"><div class="spinner-border spinner-border-sm me-2" role="status"></div>Opening chat…</div>');
-        bootstrap.Offcanvas.getOrCreateInstance(el).show();
         stopPolling();
+        $(document).trigger('wa:open', [url]);
         $.ajax({url: url, dataType: 'html', timeout: 20000})
             .done(function (html) {
                 $body.html(html);
@@ -79,7 +89,8 @@
         var $c = $chat();
         busy = true;
         $btn.prop('disabled', true).addClass('is-busy');
-        data.lead = $c.data('lead');
+        // Chats opened by number (inbox, "New chat") send the number instead of the lead.
+        if (String($c.attr('data-phone') || '') !== '') { data.phone = $c.attr('data-phone'); } else { data.lead = $c.data('lead'); }
         UI.post($c.data('send-url'), data)
             .done(function (r) {
                 if (r && r.html) { append(r.html, r.last); }
@@ -98,6 +109,9 @@
     }
 
     // ── Events ───────────────────────────────────────────────────────────
+
+    // For other scripts, e.g. the inbox's "New chat": WaChat.open('/whatsapp/chat?phone=…').
+    window.WaChat = {open: open};
 
     $(document).on('click', '.js-wa-open', function (e) {
         e.preventDefault();

@@ -743,6 +743,11 @@ class UserAccess
             // WhatsApp chat on a lead: whoever may open the lead may chat on it.
             'lead/view'          => ['whatsapp/chat', 'whatsapp/send', 'whatsapp/poll'],
             'lead/view-assigned' => ['whatsapp/chat', 'whatsapp/send', 'whatsapp/poll'],
+            // WhatsApp inbox lists only conversations on leads the user may open (WhatsAppInbox).
+            'whatsapp/index'     => ['whatsapp/chat', 'whatsapp/send', 'whatsapp/poll'],
+            // Managing WhatsApp templates includes seeing the list.
+            'whatsapp/template-create' => ['whatsapp/templates'],
+            'whatsapp/template-delete' => ['whatsapp/templates'],
             // WhatsApp connection test lives on the Company Settings screen.
             'settings/company'   => ['settings/test-whatsapp'],
             'lead/converted'     => ['lead/projects'],

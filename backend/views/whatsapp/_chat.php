@@ -1,9 +1,9 @@
 <?php
 /**
- * WhatsApp chat panel for one lead, loaded into #wa-drawer (js/whatsapp.js).
+ * WhatsApp chat panel for one lead or one number, loaded into #wa-drawer (js/whatsapp.js).
  *
  * @var \yii\web\View $this
- * @var \backend\models\Lead $lead
+ * @var \backend\models\Lead|null $lead  null = a number that is not a lead
  * @var string|null $phone
  * @var \backend\models\WhatsappMessage[] $messages
  * @var bool  $configured
@@ -17,18 +17,27 @@ use yii\bootstrap5\Html;
 use yii\helpers\Url;
 
 $last = $messages ? (int)end($messages)->id : 0;
+// A chat opened by number keeps talking to that number (a lead can have several).
+$byPhone = !$lead || Yii::$app->request->get('phone') !== null;
+$who     = $byPhone ? ['phone' => $phone] : ['lead' => $lead->id];
+$pretty  = $phone && strlen($phone) > 10 ? '+' . substr($phone, 0, -10) . ' ' . substr($phone, -10, 5) . ' ' . substr($phone, -5) : ($phone ? '+' . $phone : '');
 ?>
 <div class="wa-chat" id="wa-chat"
-     data-lead="<?= (int)$lead->id ?>" data-last="<?= $last ?>"
-     data-poll-url="<?= Url::to(['/whatsapp/poll', 'lead' => $lead->id]) ?>"
+     data-lead="<?= $byPhone ? 0 : (int)$lead->id ?>" data-phone="<?= $byPhone ? Html::encode($phone) : '' ?>" data-last="<?= $last ?>"
+     data-poll-url="<?= Url::to(['/whatsapp/poll'] + $who) ?>"
      data-send-url="<?= Url::to(['/whatsapp/send']) ?>"
      data-session="<?= $sessionOpen ? 1 : 0 ?>">
 
     <div class="wa-head">
         <div class="wa-avatar"><i class="fab fa-whatsapp"></i></div>
         <div class="min-w-0">
-            <div class="wa-title text-truncate"><?= Html::encode($lead->getProjectLabel()) ?></div>
-            <div class="wa-sub text-truncate"><?= Html::encode(trim($lead->client_name . ($phone ? ' · +' . $phone : ''))) ?></div>
+            <?php if ($lead): ?>
+                <div class="wa-title text-truncate"><?= Html::encode($lead->getProjectLabel()) ?></div>
+                <div class="wa-sub text-truncate"><?= Html::encode(trim($lead->client_name . ($pretty ? ' · ' . $pretty : ''))) ?></div>
+            <?php else: ?>
+                <div class="wa-title text-truncate"><?= Html::encode($pretty) ?></div>
+                <div class="wa-sub text-truncate">Not a lead yet</div>
+            <?php endif; ?>
         </div>
         <button type="button" class="btn-close btn-close-white ms-auto" data-bs-dismiss="offcanvas" aria-label="Close"></button>
     </div>
@@ -78,7 +87,10 @@ $last = $messages ? (int)end($messages)->id : 0;
             <button type="button" class="btn btn-success btn-sm mt-2 w-100 d-none" id="wa-tpl-send"><i class="fas fa-paper-plane me-1"></i>Send template</button>
         </details>
         <?php elseif (!$sessionOpen): ?>
-            <div class="small text-muted mb-2">No approved templates found. Create one in WhatsApp Manager, then reopen this chat.</div>
+            <div class="small text-muted mb-2">No approved templates yet.
+                <?= UserAccess::checkAccess('whatsapp/template-create')
+                    ? Html::a('Create one', ['/whatsapp/template-create'], ['target' => '_blank']) . ', then reopen this chat once it is approved.'
+                    : 'Ask an admin to create one.' ?></div>
         <?php endif; ?>
 
         <form class="wa-form" id="wa-form" autocomplete="off">

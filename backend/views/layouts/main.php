@@ -281,6 +281,17 @@ $navAria   = fn(string $id): string => $id === $activeNav ? 'true' : 'false';
     <?php $navBlocks['mail'] = ob_get_clean(); ?>
 
     <?php ob_start(); ?>
+    <!-- 2e. WhatsApp inbox (every conversation; unread badge) -->
+    <?php if ($nav('whatsapp/index')): ?>
+    <?php $waUnread = \backend\components\WhatsAppInbox::unreadCount(); ?>
+    <a class="nav-link" href="<?= \yii\helpers\Url::to(['/whatsapp/index']) ?>">
+        <span class="sidebar-icon"><i class="fab fa-whatsapp"></i></span> WhatsApp
+        <?php if ($waUnread): ?><span class="badge bg-success ms-auto" title="Unread WhatsApp messages"><?= $waUnread > 99 ? '99+' : $waUnread ?></span><?php endif; ?>
+    </a>
+    <?php endif; ?>
+    <?php $navBlocks['whatsapp'] = ob_get_clean(); ?>
+
+    <?php ob_start(); ?>
     <!-- 3. Projects -->
     <?php if ($nav('project/index') || $nav('project/create')): ?>
     <a class="nav-group-toggle" data-bs-toggle="collapse" href="#nav-projects" aria-expanded="<?= $navAria('nav-projects') ?>">
@@ -995,13 +1006,15 @@ $navAria   = fn(string $id): string => $id === $activeNav ? 'true' : 'false';
             $gdCrumbs[] = $gdTitle;
         }
     }
+    // A full-height page (e.g. the WhatsApp inbox) can drop the strip: $this->params['hideTitlebar'] = true.
+    $gdNoStrip = !empty($this->params['hideTitlebar']);
     // The page's own <h1> with the same text moves into the strip (kept for screen readers).
-    if ($gdTitle !== '') {
+    if ($gdTitle !== '' && !$gdNoStrip) {
         $gdH1    = preg_quote(Html::encode($gdTitle), '/');
         $content = preg_replace('/(<div class="ui-head">\s*<div>\s*)<h1>(' . $gdH1 . ')<\/h1>/iu', '$1<h1 class="gd-dup">$2</h1>', $content, 1) ?? $content;
     }
     ?>
-    <?php if (!Yii::$app->user->isGuest && $gdTitle !== ''): ?>
+    <?php if (!Yii::$app->user->isGuest && $gdTitle !== '' && !$gdNoStrip): ?>
     <div class="gd-titlebar">
         <h1><?= Html::encode($gdTitle) ?></h1>
         <ol class="gd-crumbs" aria-label="Breadcrumb">

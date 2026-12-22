@@ -264,6 +264,15 @@ $menus = [
         ],
     ],
     [
+        'main_menu' => 'WhatsApp',
+        'menus' => [
+            ['menu_name' => 'WhatsApp inbox (chats on leads they work on)', 'menu_path' => 'whatsapp/index' ],
+            ['menu_name' => 'Templates list',                               'menu_path' => 'whatsapp/templates' ],
+            ['menu_name' => 'Create templates (sent to WhatsApp for review)', 'menu_path' => 'whatsapp/template-create' ],
+            ['menu_name' => 'Delete templates',                             'menu_path' => 'whatsapp/template-delete' ],
+        ],
+    ],
+    [
         'main_menu' => 'DC (Delivery Challan)',
         'menus' => [
             ['menu_name' => 'List',             'menu_path' => 'dc/index'                    ],
