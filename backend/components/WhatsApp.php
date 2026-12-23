@@ -193,6 +193,118 @@ class WhatsApp
     }
 
     /** Checks the saved keys against WhatsApp: [ok, message]. */
+    // ── Template management (WhatsApp → Templates page) ──────────────────────
+
+    /** Categories a template can be created in (Meta reviews every template). */
+    public const TEMPLATE_CATEGORIES = [
+        'UTILITY'   => 'Utility — updates on something the client asked for (quotes, visits, invoices)',
+        'MARKETING' => 'Marketing — offers, greetings, follow-ups to win business',
+    ];
+
+    /** Languages offered on the form (Meta language codes). */
+    public const TEMPLATE_LANGUAGES = [
+        'en' => 'English', 'en_US' => 'English (US)', 'en_GB' => 'English (UK)', 'hi' => 'Hindi',
+        'kn' => 'Kannada', 'ta' => 'Tamil', 'te' => 'Telugu', 'ml' => 'Malayalam', 'mr' => 'Marathi',
+    ];
+
+    /**
+     * Every template on the account, any status: [['id', 'name', 'language', 'status',
+     * 'category', 'header', 'body', 'footer', 'buttons' => [labels], 'reason', 'params'], …].
+     * Returns [ok, list|error message]. Not cached (the page shows live review status).
+     */
+    public static function allTemplates(): array
+    {
+        $waba = Settings::get('wa.businessAccountId');
+        if (!$waba || !self::isConfigured()) {
+            return [false, 'Save the WhatsApp Business Account ID and Access Token in Company Settings first.'];
+        }
+        [$ok, $res] = self::api('GET', $waba . '/message_templates?fields=id,name,language,status,category,components,rejected_reason&limit=200');
+        if (!$ok) {
+            return [false, self::explainError($res)];
+        }
+        $out = [];
+        foreach ($res['data'] ?? [] as $t) {
+            $row = ['id' => (string)($t['id'] ?? ''), 'name' => (string)($t['name'] ?? ''), 'language' => (string)($t['language'] ?? ''),
+                'status' => (string)($t['status'] ?? ''), 'category' => (string)($t['category'] ?? ''),
+                'header' => '', 'body' => '', 'footer' => '', 'buttons' => [],
+                'reason' => ($t['rejected_reason'] ?? 'NONE') !== 'NONE' ? (string)$t['rejected_reason'] : ''];
+            foreach ($t['components'] ?? [] as $c) {
+                match (strtoupper((string)($c['type'] ?? ''))) {
+                    'HEADER'  => $row['header'] = (string)($c['text'] ?? ('[' . ucfirst(strtolower((string)($c['format'] ?? 'media'))) . ']')),
+                    'BODY'    => $row['body'] = (string)($c['text'] ?? ''),
+                    'FOOTER'  => $row['footer'] = (string)($c['text'] ?? ''),
+                    'BUTTONS' => $row['buttons'] = array_map(fn($b) => (string)($b['text'] ?? ''), $c['buttons'] ?? []),
+                    default   => null,
+                };
+            }
+            preg_match_all('/\{\{(\d+)\}\}/', $row['body'], $m);
+            $row['params'] = $m[1] ? max(array_map('intval', $m[1])) : 0;
+            $out[] = $row;
+        }
+        usort($out, fn($a, $b) => [$a['name'], $a['language']] <=> [$b['name'], $b['language']]);
+        return [true, $out];
+    }
+
+    /**
+     * Submits a new template for Meta's review. $t: name, language, category, header,
+     * body (with {{1}}, {{2}}…), examples[] (one per placeholder), footer, buttons[] (quick replies).
+     * Returns [ok, message].
+     */
+    public static function createTemplate(array $t): array
+    {
+        $waba = Settings::get('wa.businessAccountId');
+        if (!$waba || !self::isConfigured()) {
+            return [false, 'Save the WhatsApp Business Account ID and Access Token in Company Settings first.'];
+        }
+        $components = [];
+        if ($t['header'] !== '') {
+            $components[] = ['type' => 'HEADER', 'format' => 'TEXT', 'text' => $t['header']];
+        }
+        $body = ['type' => 'BODY', 'text' => $t['body']];
+        if ($t['examples']) {
+            $body['example'] = ['body_text' => [array_values($t['examples'])]];
+        }
+        $components[] = $body;
+        if ($t['footer'] !== '') {
+            $components[] = ['type' => 'FOOTER', 'text' => $t['footer']];
+        }
+        if ($t['buttons']) {
+            $components[] = ['type' => 'BUTTONS', 'buttons' => array_map(fn($b) => ['type' => 'QUICK_REPLY', 'text' => $b], array_values($t['buttons']))];
+        }
+        [$ok, $res] = self::api('POST', $waba . '/message_templates', [
+            'name' => $t['name'], 'language' => $t['language'], 'category' => $t['category'], 'components' => $components,
+        ]);
+        self::forgetTemplates();
+        if (!$ok) {
+            return [false, self::explainError($res)];
+        }
+        $status = strtoupper((string)($res['status'] ?? 'PENDING'));
+        return [true, $status === 'APPROVED'
+            ? "Template “{$t['name']}” is approved and ready to send."
+            : "Template “{$t['name']}” was sent to WhatsApp for review (status: " . strtolower($status) . '). It can be sent once approved — usually within minutes, sometimes up to 24 hours.'];
+    }
+
+    /** Deletes one template (that name in that language, by its id). Returns [ok, message]. */
+    public static function deleteTemplate(string $name, string $id): array
+    {
+        $waba = Settings::get('wa.businessAccountId');
+        if (!$waba || !self::isConfigured()) {
+            return [false, 'WhatsApp is not connected.'];
+        }
+        [$ok, $res] = self::api('DELETE', $waba . '/message_templates?' . http_build_query(['name' => $name, 'hsm_id' => $id]));
+        self::forgetTemplates();
+        return $ok ? [true, "Template “{$name}” deleted."] : [false, self::explainError($res)];
+    }
+
+    /** Drops the cached approved-template list used by the chat panel. */
+    public static function forgetTemplates(): void
+    {
+        $waba = Settings::get('wa.businessAccountId');
+        if ($waba && Yii::$app->has('cache')) {
+            Yii::$app->cache->delete('wa-templates-' . md5($waba));
+        }
+    }
+
     public static function testConnection(): array
     {
         if (!self::isConfigured()) {
@@ -267,7 +379,8 @@ class WhatsApp
             $code === 131026         => 'This number is not on WhatsApp or cannot receive messages.',
             $code === 132001         => 'Template not found in this language. Check the template name and language.',
             $code === 131030         => 'Test mode: add this number to the allowed recipients in the Meta app first.',
-            in_array($code, [10, 200], true) => 'Permission missing on the token. Give it whatsapp_business_messaging and whatsapp_business_management.',
+            in_array($code, [10, 200], true) => 'WhatsApp refused: ' . $msg . " (code $code). Check that the token has whatsapp_business_messaging and whatsapp_business_management, and that the Business Account ID belongs to the same Meta app.",
+            $code === 104            => 'No access token was sent. Save the access token again in Company Settings → WhatsApp (a token saved on another server cannot be read here).',
             default                  => $msg . ($code ? " (code $code)" : ''),
         };
     }
