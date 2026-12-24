@@ -212,7 +212,7 @@
 .wa-chat .min-w-0 { min-width: 0; }
 .wa-notice { background: #fffbeb; border-bottom: 1px solid #fde68a; color: #78350f; font-size: .84rem; padding: 10px 14px; }
 .wa-thread {
-    flex: 1 1 auto; overflow-y: auto; padding: 14px 12px; display: flex; flex-direction: column; gap: 6px;
+    flex: 1 1 auto; min-height: 120px; overflow-y: auto; padding: 14px 12px; display: flex; flex-direction: column; gap: 6px;
     background: #efeae2;
 }
 .wa-empty { margin: auto; text-align: center; color: #667781; font-size: .88rem; }
@@ -231,11 +231,12 @@
 .wa-tick.is-read { color: #53bdeb; }
 .wa-tick.is-failed { color: #dc2626; }
 .wa-error { font-size: .74rem; color: #b91c1c; margin-top: 3px; }
-.wa-compose { background: #f0f2f5; padding: 8px 10px 10px; border-top: 1px solid #e5e7eb; }
+/* The composer may not push the Send buttons off screen: it is capped and scrolls itself. */
+.wa-compose { background: #f0f2f5; padding: 8px 10px 10px; border-top: 1px solid #e5e7eb; flex: 0 0 auto; max-height: 60%; overflow-y: auto; }
 .wa-window { background: #fff7ed; color: #9a3412; border-radius: 6px; padding: 6px 8px; margin-bottom: 8px; }
 .wa-templates { background: #fff; border-radius: 8px; padding: 6px 10px; margin-bottom: 8px; font-size: .85rem; }
 .wa-templates summary { cursor: pointer; color: #128c7e; font-weight: 600; }
-.wa-tpl-preview { background: #d9fdd3; border-radius: 6px; padding: 6px 8px; margin-top: 4px; white-space: pre-wrap; }
+.wa-tpl-preview { background: #d9fdd3; border-radius: 6px; padding: 6px 8px; margin-top: 4px; white-space: pre-wrap; max-height: min(180px, 24vh); overflow-y: auto; }
 .wa-form { display: flex; gap: 8px; align-items: flex-end; }
 .wa-form textarea { resize: none; border-radius: 20px; padding: 8px 14px; font-size: .9rem; max-height: 140px; }
 .wa-send {

@@ -151,6 +151,8 @@
         }
         $('#wa-tpl-send').toggleClass('d-none', !$(this).val());
         tplPreview();
+        // Long templates: keep the Send button in view inside the (scrolling) composer.
+        if ($(this).val()) { $('#wa-tpl-send')[0].scrollIntoView({block: 'nearest'}); }
     });
     $(document).on('input', '#wa-tpl-params input', tplPreview);
     $(document).on('click', '#wa-tpl-send', function () {
