@@ -730,6 +730,10 @@ class UserAccess
             ],
             'lead/update' => [
                 'lead/delete-attachment',
+                // View-page workspace: quick field edits, team, file uploads.
+                'lead/update-field',
+                'lead/assign',
+                'lead/upload-attachment',
                 'lead/check-duplicate',
                 'lead/estimate',
             ],
@@ -741,8 +745,12 @@ class UserAccess
             // the lead status permission and the converted list respectively.
             'lead/change-status' => ['lead/change-stage', 'lead/change-project-stage'],
             // WhatsApp chat on a lead: whoever may open the lead may chat on it.
-            'lead/view'          => ['whatsapp/chat', 'whatsapp/send', 'whatsapp/poll', 'whatsapp/send-file', 'whatsapp/media'],
-            'lead/view-assigned' => ['whatsapp/chat', 'whatsapp/send', 'whatsapp/poll', 'whatsapp/send-file', 'whatsapp/media'],
+            // Notes timeline on the lead page: whoever may open the lead may add notes.
+            'lead/view'          => ['whatsapp/chat', 'whatsapp/send', 'whatsapp/poll', 'whatsapp/send-file', 'whatsapp/media', 'lead/add-note', 'lead/update-note'],
+            'lead/view-assigned' => ['whatsapp/chat', 'whatsapp/send', 'whatsapp/poll', 'whatsapp/send-file', 'whatsapp/media', 'lead/add-note', 'lead/update-note'],
+            // Project page: notes with view rights, files with edit rights.
+            'project/view'       => ['project/add-note', 'project/update-note'],
+            'project/update'     => ['project/upload-attachment', 'project/delete-attachment'],
             // WhatsApp inbox lists only conversations on leads the user may open (WhatsAppInbox).
             'whatsapp/index'     => ['whatsapp/chat', 'whatsapp/send', 'whatsapp/poll', 'whatsapp/send-file', 'whatsapp/media'],
             // Managing WhatsApp templates includes seeing the list.

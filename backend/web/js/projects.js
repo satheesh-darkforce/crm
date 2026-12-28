@@ -25,7 +25,8 @@
 
     /**
      * Ask for the project's live / updated date, save it, then (if allowed)
-     * offer to start AMC. opts: {projectId, defaultDate, canStartAmc, goStraightToAmc}
+     * offer to start AMC. opts: {projectId, defaultDate, canStartAmc, goStraightToAmc, reload}
+     * (reload: refresh the page once the user is done — the project view uses it).
      */
     function askLiveDate(opts) {
         Swal.fire({
@@ -53,7 +54,8 @@
                 return v;
             }
         }).then(function (r) {
-            if (!r.isConfirmed) { return; }
+            var done = function () { if (opts.reload) { window.location.reload(); } };
+            if (!r.isConfirmed) { done(); return; }
             UI.showLoading();
             UI.post(urls.setLiveDate, {id: opts.projectId, live_updated_date: r.value})
                 .done(function (res) {
@@ -64,15 +66,18 @@
                     var startUrl = urls.amcStart + (urls.amcStart.indexOf('?') === -1 ? '?' : '&') + 'project_id=' + encodeURIComponent(opts.projectId);
                     if (opts.goStraightToAmc) { window.location.href = startUrl; return; }
                     if (!opts.canStartAmc) {
-                        Swal.fire({icon: 'success', title: 'Live date saved', timer: 1300, showConfirmButton: false});
+                        Swal.fire({icon: 'success', title: 'Live date saved', timer: 1300, showConfirmButton: false}).then(done);
                         return;
                     }
                     Swal.fire({title: 'Start an AMC for this project?', icon: 'question', showCancelButton: true, confirmButtonText: 'Start AMC', cancelButtonText: 'Not now'})
-                        .then(function (r2) { if (r2.isConfirmed) { window.location.href = startUrl; } });
+                        .then(function (r2) { if (r2.isConfirmed) { window.location.href = startUrl; } else { done(); } });
                 })
                 .fail(UI.showFailure);
         });
     }
+
+    // The project view's status buttons (record-view.js) reuse this.
+    window.projectAskLiveDate = askLiveDate;
 
     // Project list: inline status (no confirmation, as before — the change is easy to undo).
     $(document).on('focus', '.js-project-status', function () {

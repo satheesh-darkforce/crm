@@ -20,7 +20,7 @@ class SafeUpload
     /**
      * Save every file posted under $field into /uploads/$folder.
      *
-     * @param callable $saveRecord fn(string $webPath, string $extension): void — persists the attachment row
+     * @param callable $saveRecord fn(string $webPath, string $extension, string $originalName): void — persists the attachment row
      * @return string[] names of rejected files (wrong type / too large / failed to save)
      */
     public static function save(string $field, string $folder, string $prefix, callable $saveRecord): array
@@ -42,7 +42,7 @@ class SafeUpload
             }
             $name = $prefix . '_' . time() . '_' . bin2hex(random_bytes(4)) . '.' . $ext;
             if ($file->saveAs($dir . $name)) {
-                $saveRecord('/uploads/' . $folder . '/' . $name, $ext);
+                $saveRecord('/uploads/' . $folder . '/' . $name, $ext, (string)$file->name);
             } else {
                 $rejected[] = $file->name;
             }

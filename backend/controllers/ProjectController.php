@@ -3,9 +3,13 @@
 namespace backend\controllers;
 
 use backend\assets\ProjectAsset;
+use backend\components\RecordNotes;
+use backend\components\SafeUpload;
 use backend\models\ClientModel;
 use backend\models\Developer;
 use backend\models\Project;
+use backend\models\ProjectAttachment;
+use backend\models\RecordNote;
 use backend\models\WorkReport;
 use Yii;
 use yii\data\ArrayDataProvider;
@@ -35,6 +39,10 @@ class ProjectController extends Controller
                     'set-live-date'       => ['POST'],
                     'change-phase-status' => ['POST'],
                     'delete-phase'        => ['POST'],
+                    'add-note'            => ['POST'],
+                    'update-note'         => ['POST'],
+                    'upload-attachment'   => ['POST'],
+                    'delete-attachment'   => ['POST'],
                 ],
             ],
         ]);
@@ -254,12 +262,98 @@ class ProjectController extends Controller
         ]);
         $totalEmpSecsAll = (int)array_sum(array_column($empHours, 'total_secs'));
 
+        // ── Payment history: receipts against this project's invoices ─────
+        $receipts = $db->createCommand("
+            SELECT r.id, r.receipt_no, r.receipt_date, r.receipt_amount AS amount, r.payment_mode, i.id AS invoice_id, i.invoice_no
+            FROM invoice_receipt r
+            JOIN invoice i ON i.id = r.invoice_id
+            WHERE i.project_id = :pid AND i.status = 1 AND r.status = 1
+            ORDER BY r.receipt_date DESC, r.id DESC
+        ", [':pid' => $id])->queryAll();
+
+        // ── Workspace: team, notes, files ─────────────────────────────────
+        $teamIds = array_filter(array_map('intval', explode(',', (string)$project->employee_id)));
+        $team    = $teamIds
+            ? Developer::find()->where(['id' => $teamIds])->orderBy('developer_name')->all()
+            : [];
+        $notes       = RecordNotes::forClient(RecordNote::ENTITY_PROJECT, (int)$project->id);
+        $attachments = ProjectAttachment::find()
+            ->where(['project_id' => $project->id, 'status' => 1])
+            ->orderBy(['id' => SORT_DESC])
+            ->all();
+
         $model = $project;
         return $this->render('view', compact(
             'model', 'phases', 'hasPhases', 'phaseHours',
             'empHoursProvider', 'totalEmpSecsAll',
-            'invoices', 'fromDate', 'toDate'
+            'invoices', 'fromDate', 'toDate',
+            'receipts', 'team', 'notes', 'attachments'
         ));
+    }
+
+    // ── Project workspace (view page): notes and files ───────────────────
+
+    public function actionAddNote(): Response
+    {
+        $project = $this->findModel((int)Yii::$app->request->post('id'));
+        return $this->asJson(RecordNotes::add(RecordNote::ENTITY_PROJECT, (int)$project->id));
+    }
+
+    public function actionUpdateNote(): Response
+    {
+        return $this->asJson(RecordNotes::update(RecordNote::ENTITY_PROJECT, fn(int $projectId) => $this->findModel($projectId)));
+    }
+
+    /** Upload files on the Attachments tab. */
+    public function actionUploadAttachment(): Response
+    {
+        $project = $this->findModel((int)Yii::$app->request->post('id'));
+        $saved    = [];
+        $rejected = SafeUpload::save('attachments', 'project_attachments', 'project_' . $project->id,
+            function (string $path, string $ext, string $original = '') use ($project, &$saved) {
+                $att = new ProjectAttachment([
+                    'project_id'      => $project->id,
+                    'attachment_path' => $path,
+                    'file_name'       => mb_substr($original !== '' ? $original : basename($path), 0, 255),
+                    'type'            => $ext,
+                    'created_by'      => Yii::$app->user->id,
+                    'created_date'    => date('Y-m-d H:i:s'),
+                    'status'          => 1,
+                ]);
+                $att->save(false);
+                $saved[] = $this->attachmentForClient($att);
+            });
+
+        if (!$saved) {
+            return $this->asJson(['success' => false, 'message' => $rejected
+                ? 'Could not upload: ' . implode(', ', $rejected) . '. Allowed: ' . implode(', ', SafeUpload::ALLOWED_EXTENSIONS) . ' up to 20 MB.'
+                : 'Choose a file to upload.']);
+        }
+        return $this->asJson(['success' => true, 'files' => $saved,
+            'message' => count($saved) . ' file' . (count($saved) === 1 ? '' : 's') . ' uploaded.' . ($rejected ? ' Skipped: ' . implode(', ', $rejected) . '.' : '')]);
+    }
+
+    public function actionDeleteAttachment(): Response
+    {
+        $att = ProjectAttachment::findOne(['id' => (int)Yii::$app->request->post('attachment_id'), 'status' => 1]);
+        if (!$att) {
+            return $this->asJson(['success' => false, 'message' => 'This file no longer exists. Refresh the page.']);
+        }
+        $this->findModel((int)$att->project_id);
+        $att->updateAttributes(['status' => 0]);
+
+        return $this->asJson(['success' => true, 'message' => 'File removed.']);
+    }
+
+    private function attachmentForClient(ProjectAttachment $att): array
+    {
+        return [
+            'id'    => (int)$att->id,
+            'name'  => $att->getDisplayName(),
+            'url'   => self::uploadUrl((string)$att->attachment_path),
+            'image' => $att->isImage(),
+            'ext'   => strtolower((string)$att->type),
+        ];
     }
 
     public function actionCreate(): string|Response

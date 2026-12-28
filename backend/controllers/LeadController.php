@@ -7,6 +7,8 @@ use backend\components\LeadAccess;
 use backend\components\LeadFiles;
 use backend\components\LeadInsight;
 use backend\components\LeadMailer;
+use backend\components\RecordNotes;
+use backend\models\RecordNote;
 use backend\models\ClientModel;
 use backend\models\Lead;
 use backend\models\LeadProductInterest;
@@ -450,6 +452,136 @@ class LeadController extends Controller
         $attachment->updateAttributes(['status' => 0]);
 
         return ['success' => true, 'message' => 'Attachment deleted.'];
+    }
+
+    // ── Lead workspace (view page): notes, quick edits, team, files ─────────
+
+    /** Fields the view page may edit in place (label => attribute). */
+    private const INLINE_FIELDS = [
+        'client_name' => 'Client name', 'company_name' => 'Company', 'contact_no' => 'Contact no',
+        'contact_no2' => 'Contact no 2', 'email' => 'Email', 'country' => 'City', 'address' => 'Address',
+        'title' => 'Project title',
+    ];
+
+    public function actionAddNote(): array
+    {
+        Yii::$app->response->format = Response::FORMAT_JSON;
+        $this->requirePostRequest();
+        $lead = LeadAccess::findLead((int)Yii::$app->request->post('id'));
+
+        return RecordNotes::add(RecordNote::ENTITY_LEAD, (int)$lead->id);
+    }
+
+    public function actionUpdateNote(): array
+    {
+        Yii::$app->response->format = Response::FORMAT_JSON;
+        $this->requirePostRequest();
+
+        return RecordNotes::update(RecordNote::ENTITY_LEAD, fn(int $leadId) => LeadAccess::findLead($leadId));
+    }
+
+    /** Edit one client field from the view page (same validation as the form). */
+    public function actionUpdateField(): array
+    {
+        Yii::$app->response->format = Response::FORMAT_JSON;
+        $this->requirePostRequest();
+
+        $lead  = LeadAccess::findLead((int)Yii::$app->request->post('id'));
+        $field = (string)Yii::$app->request->post('field');
+        $value = Yii::$app->request->post('value', '');
+        if (!isset(self::INLINE_FIELDS[$field]) || !is_string($value)) {
+            return ['success' => false, 'message' => 'This field cannot be edited here.'];
+        }
+        if ($this->isClosedLead($lead)) {
+            return ['success' => false, 'message' => 'Converted or dropped leads cannot be edited.'];
+        }
+        $lead->$field = trim($value) === '' ? null : trim($value);
+        if (!$lead->validate([$field])) {
+            return ['success' => false, 'message' => $lead->getFirstError($field)];
+        }
+        $lead->updateAttributes([$field]);
+
+        return ['success' => true, 'message' => self::INLINE_FIELDS[$field] . ' updated.', 'value' => (string)$lead->$field];
+    }
+
+    /**
+     * Team card on the view page: sales person, quotation by, site visit by
+     * (user ids) and the site visit date/time.
+     */
+    public function actionAssign(): array
+    {
+        Yii::$app->response->format = Response::FORMAT_JSON;
+        $this->requirePostRequest();
+
+        $lead  = LeadAccess::findLead((int)Yii::$app->request->post('id'));
+        $field = (string)Yii::$app->request->post('field');
+        $value = Yii::$app->request->post('value', '');
+        $value = is_string($value) ? trim($value) : '';
+        if ($this->isClosedLead($lead)) {
+            return ['success' => false, 'message' => 'Converted or dropped leads cannot be changed.'];
+        }
+
+        $people = ['assigned_to' => 'Sales person', 'quotation_by' => 'Quotation by', 'site_visit_by' => 'Site visit by'];
+        if (isset($people[$field])) {
+            if ($value === '' && $field === 'assigned_to') {
+                return ['success' => false, 'message' => 'A lead must have a sales person.'];
+            }
+            if ($value !== '' && !Lead::isAssignableUser($value)) {
+                return ['success' => false, 'message' => 'Select an active employee.'];
+            }
+            $lead->updateAttributes([$field => $value === '' ? null : (int)$value]);
+            $user = $value === '' ? null : User::findOne((int)$value);
+
+            return ['success' => true, 'message' => $people[$field] . ' updated.', 'label' => $user ? Lead::userLabel($user) : '—'];
+        }
+
+        if ($field === 'site_visit_date') {
+            $ts = $value === '' ? null : \DateTime::createFromFormat('Y-m-d\TH:i', $value);
+            if ($value !== '' && !$ts) {
+                return ['success' => false, 'message' => 'Enter a valid date and time.'];
+            }
+            $lead->updateAttributes(['site_visit_date' => $ts ? $ts->format('Y-m-d H:i:00') : null]);
+
+            return ['success' => true, 'message' => 'Site visit date updated.', 'label' => $ts ? Lead::formatDateTime($lead->site_visit_date) : '—'];
+        }
+
+        return ['success' => false, 'message' => 'This field cannot be changed here.'];
+    }
+
+    /** Upload files from the view page's Attachments card. */
+    public function actionUploadAttachment(): array
+    {
+        Yii::$app->response->format = Response::FORMAT_JSON;
+        $this->requirePostRequest();
+
+        $lead     = LeadAccess::findLead((int)Yii::$app->request->post('id'));
+        $saved    = [];
+        $rejected = LeadFiles::save('attachments', 'lead_attachments', 'lead_' . $lead->id,
+            function (string $path, string $ext) use ($lead, &$saved) {
+                $att = new LeadAttachments([
+                    'lead_id'         => $lead->id,
+                    'attachment_path' => $path,
+                    'type'            => $ext,
+                    'created_by'      => Yii::$app->user->id,
+                    'status'          => 1,
+                ]);
+                $att->save(false);
+                $saved[] = ['id' => (int)$att->id, 'name' => basename($path), 'url' => self::uploadUrl($path),
+                            'image' => in_array($ext, ['jpg', 'jpeg', 'png', 'gif', 'webp'], true), 'ext' => $ext];
+            });
+
+        if (!$saved) {
+            return ['success' => false, 'message' => $rejected
+                ? 'Could not upload: ' . implode(', ', $rejected) . '. Allowed: ' . implode(', ', LeadFiles::ALLOWED_EXTENSIONS) . ' up to 20 MB.'
+                : 'Choose a file to upload.'];
+        }
+        return ['success' => true, 'files' => $saved,
+                'message' => count($saved) . ' file' . (count($saved) === 1 ? '' : 's') . ' uploaded.' . ($rejected ? ' Skipped: ' . implode(', ', $rejected) . '.' : '')];
+    }
+
+    private function isClosedLead(Lead $lead): bool
+    {
+        return in_array((int)$lead->lead_status, [Lead::LEAD_STATUS_CONVERTED, Lead::LEAD_STATUS_DROPPED], true);
     }
 
     /** Soft delete (status = 0). */
@@ -1086,6 +1218,8 @@ class LeadController extends Controller
             'openFollowUps' => $openFollowUps,
             'attachments'   => $lead->attachments,
             'assignedView'  => $assignedView,
+            'notes'         => RecordNotes::forClient(RecordNote::ENTITY_LEAD, (int)$lead->id),
+            'users'         => LeadAccess::assignableUsers(),
         ]);
     }
 
