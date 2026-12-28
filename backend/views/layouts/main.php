@@ -1324,6 +1324,23 @@ $this->registerJs(<<<'JS'
 })();
 JS, \yii\web\View::POS_READY);
 
+/* ── Dropdown menus escape scrolling / clipped boxes ─────────────────
+   Grids sit in .table-responsive (overflow auto) inside rounded cards
+   (overflow hidden), so an absolutely positioned ⋮ menu on a short table
+   was cut off. Every Bootstrap dropdown uses Popper's "fixed" strategy:
+   the menu is placed against the viewport and never clipped, still
+   flipping up when there is no room below. One rule for every grid,
+   including new ones. Runs before any dropdown is created (they are
+   created on first click). ──────────────────────────────────────────── */
+$this->registerJs(<<<'JS'
+(function () {
+    if (!window.bootstrap || !bootstrap.Dropdown || !bootstrap.Dropdown.Default) { return; }
+    bootstrap.Dropdown.Default.popperConfig = function (cfg) {
+        return Object.assign({}, cfg, { strategy: 'fixed' });
+    };
+})();
+JS, \yii\web\View::POS_READY);
+
 /* ── Bootstrap tooltips on action buttons — runs at POS_READY so
    bootstrap.Tooltip is guaranteed loaded. ─────────────────────────── */
 $this->registerJs(<<<'JS'

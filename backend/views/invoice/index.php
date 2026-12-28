@@ -100,6 +100,8 @@ $downloadId = (int)($q['download_id'] ?? 0);
     </div>
     <?php endif; ?>
 
+    <!-- Taxable column only on wide screens: below 1600px the table would push the actions menu off-screen (the total stays in the summary cards). -->
+    <style>.inv-col-taxable{display:none}@media (min-width:1600px){.inv-col-taxable{display:table-cell}}</style>
     <div class="card border-0 shadow-sm">
         <div class="table-responsive">
             <table class="table list-table ui-table stack mb-0">
@@ -109,7 +111,7 @@ $downloadId = (int)($q['download_id'] ?? 0);
                     <th>Invoice</th>
                     <th>Client</th>
                     <th>Date</th>
-                    <th class="text-end d-none d-xxl-table-cell">Taxable</th>
+                    <th class="text-end inv-col-taxable">Taxable</th>
                     <th class="text-end">GST</th>
                     <th class="text-end">Net</th>
                     <th class="text-end">Pending</th>
@@ -151,7 +153,7 @@ $downloadId = (int)($q['download_id'] ?? 0);
                         </td>
                         <td class="small" data-label="Client"><span class="d-inline-block text-truncate" style="max-width:170px" title="<?= Html::encode($client) ?>"><?= Html::encode($client) ?></span></td>
                         <td class="text-nowrap" data-label="Date"><?= $inv->invoice_date ? date('d M Y', strtotime($inv->invoice_date)) : '—' ?></td>
-                        <td class="text-end num d-none d-xxl-table-cell" data-label="Taxable"><?= $cur . $money($inv->grand_total) ?></td>
+                        <td class="text-end num inv-col-taxable" data-label="Taxable"><?= $cur . $money($inv->grand_total) ?></td>
                         <td class="text-end num text-muted" data-label="GST" title="<?= Html::encode($gstSplit) ?>"><?= $gst ? $money($gst) : '—' ?></td>
                         <td class="text-end num fw-semibold" data-label="Net"><?= $cur . $money($inv->net_total) ?>
                             <?php if ((float)$inv->tds_amount): ?><div class="small text-muted fw-normal">TDS <?= $money($inv->tds_amount) ?></div><?php endif; ?></td>
@@ -201,7 +203,7 @@ $downloadId = (int)($q['download_id'] ?? 0);
                 <tfoot class="table-light">
                 <tr>
                     <td colspan="4" class="text-end small fw-semibold">Total<?= $pagination && $pagination->getPageCount() > 1 ? ' (all pages)' : '' ?></td>
-                    <td class="text-end num fw-semibold d-none d-xxl-table-cell"><?= $money($totals['grand']) ?></td>
+                    <td class="text-end num fw-semibold inv-col-taxable"><?= $money($totals['grand']) ?></td>
                     <td class="text-end num fw-semibold"><?= $money($totals['sgst'] + $totals['cgst'] + $totals['igst']) ?></td>
                     <td class="text-end num fw-bold"><?= $money($totals['net']) ?></td>
                     <td class="text-end num fw-semibold text-danger"><?= $money($pending) ?></td>
