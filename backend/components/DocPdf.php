@@ -78,8 +78,13 @@ class DocPdf
                 $mode === LineItems::TAX_NONE ? 0 : $it->gst_rate, $mode === LineItems::TAX_NONE ? 0 : $it->gst_amount, $it->line_total);
         }
 
-        $billAddress = trim((string)($client->address ?? ''));
-        $site        = trim((string)$q->address);
+        // Billing address is the one on the quote (filled from the client); the client record is the fallback.
+        $billAddress = trim((string)$q->address) ?: trim((string)($client->address ?? ''));
+        $billName    = $client ? (trim((string)$client->company_name) ?: (string)$client->client_name) : '';
+        // Ship To follows the "same as billing" tick: the billing name and address, or the shipping address.
+        $shipTo      = $q->shipsElsewhere()
+            ? ['name' => '', 'address' => trim((string)$q->shipping_address)]
+            : ($billAddress !== '' ? ['name' => $billName, 'address' => $billAddress] : null);
         $byRate = [];
         foreach ($t['by_rate'] as $rate => $r) {
             $byRate[(string)$rate] = (float)$r['gst'];
@@ -97,8 +102,8 @@ class DocPdf
                 'Valid Until' => $q->valid_until ? self::date($q->valid_until) : '',
                 'Project'     => trim((string)$q->project_name),
             ]),
-            'billTo'    => self::party($client, $client ? (trim((string)$client->company_name) ?: (string)$client->client_name) : '', $billAddress, $mode),
-            'shipTo'    => $site !== '' && self::norm($site) !== self::norm($billAddress) ? ['name' => '', 'address' => $site] : null,
+            'billTo'    => self::party($client, $billName, $billAddress, $mode),
+            'shipTo'    => $shipTo,
             'lines'     => $lines,
             'mode'      => $mode,
             'totals'    => self::totals($t['sub_total'], $t['discount_total'], $t['taxable_total'], $byRate, $mode, $t['round_off'], $t['rounded_total']),
@@ -156,7 +161,7 @@ class DocPdf
 
         $ship  = null;
         $quote = $inv->quotation_id ? ClientQuotation::findOne($inv->quotation_id) : null;
-        if ($quote && ($site = trim((string)$quote->address)) !== '' && self::norm($site) !== self::norm($address)) {
+        if ($quote && ($site = $quote->getShipToAddress()) !== '' && self::norm($site) !== self::norm($address)) {
             $ship = ['name' => '', 'address' => $site];
         }
 

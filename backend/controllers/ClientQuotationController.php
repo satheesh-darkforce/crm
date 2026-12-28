@@ -113,6 +113,12 @@ class ClientQuotationController extends Controller
         ]);
     }
 
+    /** Address compared without spaces, commas, dots or case. */
+    private static function normAddress($s): string
+    {
+        return strtolower((string)preg_replace('/[\s,.]+/', '', (string)$s));
+    }
+
     public function actionCreate(): string|Response|array
     {
         $model     = new ClientQuotation();
@@ -126,7 +132,11 @@ class ClientQuotationController extends Controller
         $model->terms       = ClientQuotation::DEFAULT_TERMS;
         $model->notes       = ClientQuotation::DEFAULT_NOTES;
         $model->valid_until = date('Y-m-d', strtotime('+15 days'));
-        $model->tax_mode    = LineItems::taxModeFor($model->client_id ? ClientModel::findOne($model->client_id) : null);
+        $preClient = $model->client_id ? ClientModel::findOne($model->client_id) : null;
+        $model->tax_mode    = LineItems::taxModeFor($preClient);
+        // Billing address comes from the client; goods ship there unless told otherwise.
+        $model->address              = $preClient ? (trim((string)$preClient->address) ?: null) : null;
+        $model->ship_same_as_billing = 1;
         if (\backend\components\Crm::simple()) {
             // Green Divine mode: one quote series, no Deployment/Trial choice — number shown straight away.
             $model->quote_for       = 1;
@@ -146,7 +156,16 @@ class ClientQuotationController extends Controller
                     $interests = implode(' + ', $fromLead->getInterests()->select('name')->column());
                     $place     = trim((string) preg_replace('/,.*$/', '', (string) $fromLead->address));
                     $model->project_name = mb_substr(trim(($fromLead->subject ?: $interests ?: 'Quotation') . ($place !== '' ? ' — ' . $place : '')), 0, 255);
-                    $model->address      = $fromLead->address ?: null;
+                    // The lead's address is the site. Bill the client, ship to the site when it differs.
+                    $site = trim((string)$fromLead->address);
+                    if ($site !== '') {
+                        if (trim((string)$model->address) === '') {
+                            $model->address = mb_substr($site, 0, 500);
+                        } elseif (self::normAddress($site) !== self::normAddress($model->address)) {
+                            $model->ship_same_as_billing = 0;
+                            $model->shipping_address     = mb_substr($site, 0, 1000);
+                        }
+                    }
                     $lines = \backend\components\SalesFlow::suggestedLines($fromLead);
                 }
             } else {
@@ -309,6 +328,8 @@ class ClientQuotationController extends Controller
             $now = date('Y-m-d H:i:s');
             $child->client_id   = $parent->client_id;
             $child->address     = $parent->address;
+            $child->ship_same_as_billing = (int)$parent->ship_same_as_billing;
+            $child->shipping_address     = $parent->shipping_address;
             $child->parent_id   = $parent->parent_id ?: $parent->id;
             $child->quote_date  = date('Y-m-d');
             $child->created_at  = $now;
@@ -332,6 +353,8 @@ class ClientQuotationController extends Controller
             $now = date('Y-m-d H:i:s');
             $child->client_id   = $parent->client_id;
             $child->address     = $parent->address;
+            $child->ship_same_as_billing = (int)$parent->ship_same_as_billing;
+            $child->shipping_address     = $parent->shipping_address;
             $child->parent_id   = $parent->parent_id ?: $parent->id;
             $child->quote_date  = date('Y-m-d');
             $child->quote_for   = $parent->quote_for;
@@ -923,7 +946,7 @@ class ClientQuotationController extends Controller
     {
         $src  = $this->findModel($id);
         $copy = new ClientQuotation();
-        foreach (['client_id', 'lead_id', 'project_name', 'address', 'address_id', 'quote_for', 'deployment_type', 'alternate_quote_by', 'estimation_cost',
+        foreach (['client_id', 'lead_id', 'project_name', 'address', 'ship_same_as_billing', 'shipping_address', 'address_id', 'quote_for', 'deployment_type', 'alternate_quote_by', 'estimation_cost',
                   'tax_mode', 'terms', 'notes', 'include_images'] as $a) {
             if ($copy->hasAttribute($a)) {
                 $copy->$a = $src->$a;

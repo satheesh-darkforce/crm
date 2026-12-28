@@ -21,6 +21,8 @@ $displayQuoteNo     = trim((string) ($model->quote_no ?: '-'));
 $client             = $client ?? ($model->client ?? null);
 $displayCompany     = trim((string) ($company_name ?? ($client->company_name ?? $client->client_name ?? '-')));
 $displayAddress     = trim((string) ($model->address ?: ($client->address ?? '')));
+// Shipping / site address, only when it is not the billing address.
+$shipAddress        = (method_exists($model, 'shipsElsewhere') && $model->shipsElsewhere()) ? trim((string) $model->shipping_address) : '';
 $displaySubject     = trim((string) ($model->project_name ?? ''));
 $displayContact     = trim((string) ($client->contact_person ?? ''));
 $displayPhone       = trim((string) ($client->phone ?? ''));
@@ -207,6 +209,10 @@ $showLogo     = is_file($logoPath) && (extension_loaded('gd') || !preg_match('/\
                         <?php if ($displayPhone !== ''): ?><?= Html::encode($displayPhone) ?><br><?php endif; ?>
                         <?php if ($displayEmail !== ''): ?><?= Html::encode($displayEmail) ?><?php endif; ?>
                     </div>
+                <?php endif; ?>
+                <?php if ($shipAddress !== ''): ?>
+                    <div class="cv-label" style="margin-top:4mm;">SHIP TO</div>
+                    <div class="cv-text"><?= nl2br(Html::encode($shipAddress)) ?></div>
                 <?php endif; ?>
             </td>
             <td style="width:50%; vertical-align:top;">

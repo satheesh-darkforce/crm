@@ -153,10 +153,6 @@ $fmtStamp = static fn($d) => !empty($d) ? date('d M Y, h:i A', strtotime((string
                     <a class="btn btn-sm btn-light" href="<?= Url::to(['create-invoice', 'id' => $model->id]) ?>"><i class="fas fa-file-invoice me-1"></i> Create invoice</a>
                 <?php endif; ?>
             <?php endif; ?>
-            <?php if (UserAccess::checkAccess('client-quotation/duplicate')): ?>
-                <?= Html::a('<i class="fas fa-copy me-1"></i> Duplicate', ['duplicate', 'id' => $model->id], ['class' => 'btn btn-sm btn-light', 'encode' => false,
-                    'data' => ['method' => 'post', 'confirm' => 'Make a new draft quotation with the same client, items and terms?']]) ?>
-            <?php endif; ?>
             <div class="end">
                 <?php if (UserAccess::checkAccess('client-quotation/cancel') && !$isCancelled && !$isCompleted): ?>
                     <button type="button" class="btn btn-sm btn-danger" data-bs-toggle="modal" data-bs-target="#cancelQuoteModal">
@@ -227,9 +223,17 @@ $fmtStamp = static fn($d) => !empty($d) ? date('d M Y, h:i A', strtotime((string
                 <span class="lbl">Additional Quote By</span>
                 <span class="val <?= empty($additionalUser) ? 'muted' : '' ?>"><?= Html::encode($additionalUser ? $additionalUser->displayName() : '—') ?></span>
             </div>
-            <div class="col-12 cq-field">
-                <span class="lbl">Address</span>
+            <div class="col-md-6 cq-field">
+                <span class="lbl">Billing Address</span>
                 <span class="val <?= empty($model->address) ? 'muted' : '' ?>"><?= nl2br(Html::encode($model->address ?: '—')) ?></span>
+            </div>
+            <div class="col-md-6 cq-field">
+                <span class="lbl">Shipping Address</span>
+                <?php if ($model->shipsElsewhere()): ?>
+                    <span class="val"><?= nl2br(Html::encode($model->shipping_address)) ?></span>
+                <?php else: ?>
+                    <span class="val muted">Same as billing address</span>
+                <?php endif; ?>
             </div>
         </div>
 
@@ -451,6 +455,8 @@ $isTrialRevision = (int) $rootQuote->deployment_type === \backend\models\ClientQ
             echo Html::activeHiddenInput($childModel, 'client_id',          ['value' => $model->client_id]);
             echo Html::activeHiddenInput($childModel, 'project_name',       ['value' => $model->project_name]);
             echo Html::activeHiddenInput($childModel, 'address',            ['value' => $model->address]);
+            echo Html::activeHiddenInput($childModel, 'ship_same_as_billing', ['value' => (int) $model->ship_same_as_billing]);
+            echo Html::activeHiddenInput($childModel, 'shipping_address',   ['value' => $model->shipping_address]);
             echo Html::activeHiddenInput($childModel, 'quote_date',         ['value' => date('Y-m-d')]);
             echo Html::activeHiddenInput($childModel, 'quoted_by',          ['value' => (int) Yii::$app->user->id]);
             echo Html::activeHiddenInput($childModel, 'alternate_quote_by', ['value' => $rootQuote->alternate_quote_by ?? '']);

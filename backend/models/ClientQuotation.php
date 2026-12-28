@@ -17,7 +17,9 @@ use yii\db\ActiveRecord;
  * @property string|null $version
  * @property string      $quote_date
  * @property string      $estimation_cost
- * @property string      $address
+ * @property string      $address              billing address (from the client)
+ * @property int         $ship_same_as_billing  1 = ship to the billing address
+ * @property string|null $shipping_address     site / delivery address when not the billing address
  * @property int         $quoted_by
  * @property int|null    $alternate_quote_by
  * @property int         $quote_for       1=Software, 2=Hardware, 3=Hardware+Software
@@ -115,6 +117,17 @@ class ClientQuotation extends ActiveRecord
             [['tax_mode'], 'in', 'range' => [1, 2, 3]],
             [['include_images'], 'default', 'value' => 0],
             [['include_images'], 'boolean'],
+            [['address', 'shipping_address'], 'trim'],
+            [['address'], 'string', 'max' => 500],
+            [['shipping_address'], 'string', 'max' => 1000],
+            [['ship_same_as_billing'], 'default', 'value' => 1],
+            [['ship_same_as_billing'], 'boolean'],
+            [
+                ['shipping_address'], 'required',
+                'when' => fn($m) => !(int)$m->ship_same_as_billing,
+                'whenClient' => "function(){ return !$('#clientquotation-ship_same_as_billing').is(':checked'); }",
+                'message' => 'Enter the shipping address, or tick "Same as billing address".',
+            ],
             [['terms', 'notes'], 'trim'],
             [['terms', 'notes'], 'string', 'max' => 5000],
             [['quote_no'], 'string', 'max' => 50],
@@ -144,7 +157,9 @@ class ClientQuotation extends ActiveRecord
             'created_at' => 'Created At',
             'modified_at' => 'Modified At',
             'status' => 'Status',
-            'address' => 'Address',
+            'address' => 'Billing address',
+            'ship_same_as_billing' => 'Shipping address same as billing address',
+            'shipping_address' => 'Shipping address',
             'cancel_reason' => 'Cancel Reason',
             'version' => 'Version',
             'alter_reason' => 'Alter Reason',
@@ -156,6 +171,41 @@ class ClientQuotation extends ActiveRecord
             'notes' => 'Notes',
             'include_images' => 'Include product images',
         ];
+    }
+
+    /** Billing address always comes from the client record (when the client has one saved). */
+    public function beforeValidate(): bool
+    {
+        if ($this->client_id && ($client = ClientModel::findOne((int)$this->client_id))) {
+            $addr = trim((string)$client->address);
+            if ($addr !== '') {
+                $this->address = mb_substr($addr, 0, 500);
+            }
+        }
+        return parent::beforeValidate();
+    }
+
+    public function beforeSave($insert): bool
+    {
+        // Ticked "same as billing": no separate shipping address is kept.
+        if ((int)$this->ship_same_as_billing || trim((string)$this->shipping_address) === '') {
+            $this->ship_same_as_billing = 1;
+            $this->shipping_address     = null;
+        }
+        return parent::beforeSave($insert);
+    }
+
+    /** Where the goods go:the shipping address, or the billing address when they are the same. */
+    public function getShipToAddress(): string
+    {
+        $ship = trim((string)$this->shipping_address);
+        return (!(int)$this->ship_same_as_billing && $ship !== '') ? $ship : trim((string)$this->address);
+    }
+
+    /** True when the quote ships somewhere other than the billing address. */
+    public function shipsElsewhere(): bool
+    {
+        return !(int)$this->ship_same_as_billing && trim((string)$this->shipping_address) !== '';
     }
 
     public static function quoteStatusOptions(): array

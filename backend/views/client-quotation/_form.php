@@ -36,14 +36,36 @@ $indexUrl = Url::to(['index']);
 ?>
 
 <style>
-#clientquotation-address { height: 100px; }
+.qf .qf-row > [class*="col-"] { display: flex; flex-direction: column; }
+.qf .qf-row { margin-bottom: 1rem; }
+.qf .qf-row > [class*="col-"] > .section-block { flex: 1 1 auto; margin-bottom: 0; }
+.qf .section-header .qf-sub { margin-left: auto; font-size: .78rem; color: var(--app-text-muted, #64748b); font-weight: 400; }
+.qf textarea.qf-addr { min-height: 104px; resize: vertical; }
+.qf textarea.qf-addr[readonly] { background: #f8fafc; cursor: default; }
+.qf .qf-addr-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; flex-wrap: wrap; margin-bottom: .3rem; }
+.qf .qf-addr-head .form-label { margin-bottom: 0; }
+.qf .qf-addr-head .form-check { margin: 0; min-height: 0; }
+.qf .qf-addr-head .form-check-label { font-size: .82rem; cursor: pointer; }
+.qf .qf-addr-head .invalid-feedback { display: none !important; }
+.qf .qf-ship-same { min-height: 104px; border: 1px dashed var(--app-border, #dbe1ea); border-radius: var(--bs-border-radius, .375rem);
+    background: #f8fafc; padding: .55rem .75rem; font-size: .875rem; color: #334155; }
+.qf #qf-ship-mirror { white-space: pre-line; }
+.qf .qf-ship-same .qf-ship-tag { display: inline-flex; align-items: center; gap: .35rem; font-size: .72rem; font-weight: 600; color: #047857;
+    background: #ecfdf5; border-radius: 999px; padding: .1rem .55rem; margin-bottom: .35rem; white-space: nowrap; }
+.qf .qf-ship-same .qf-ship-empty { color: #94a3b8; font-style: italic; }
+.qf .qf-opt-group + .qf-opt-group { border-top: 1px solid #eef1f5; margin-top: .9rem; padding-top: .9rem; }
+.qf .qf-opt-group .form-check { margin-bottom: .25rem; }
+.qf .qf-meta .form-group { margin-bottom: .85rem !important; }
+.qf .qf-meta input[readonly] { background: #f8fafc; font-weight: 600; letter-spacing: .02em; }
+.qf .action-footer { position: sticky; bottom: 0; z-index: 5; align-items: center; justify-content: space-between; box-shadow: 0 -4px 14px rgba(15,23,42,.06) !important; }
+.qf .qf-optional label.form-label::after { content: none !important; }
 .quote-by-field-wrap    { display: flex; gap: 10px; align-items: flex-start; }
 .quote-by-field-wrap .field-clientquotation-alternate_quote_by { flex: 1; margin-bottom: 0; }
 .quote-by-action-btn    { margin-top: 25px; white-space: nowrap; }
 .quote-by-error         { color: #dc3545; font-size: 0.875rem; margin-top: 6px; min-height: 20px; }
 </style>
 
-<div class="form-wrapper">
+<div class="form-wrapper qf">
     <?php $form = ActiveForm::begin([
         'id' => 'quotation-form',
         'options' => ['enctype' => 'multipart/form-data'],
@@ -55,114 +77,135 @@ $indexUrl = Url::to(['index']);
         ],
     ]); ?>
 
-        <div class="section-block">
-            <div class="section-header">
-                <div class="header-icon"><i class="fas fa-user"></i></div>
-                <h4>Client &amp; Project</h4>
-            </div>
-            <div class="row g-3">
-                <div class="col-12 col-md-4">
-                    <?= $form->field($model, 'client_id')->label($simple ? 'Client' : 'Company Name')->widget(Select2::class, [
-                        'data' => $clientOptions,
-                        'options' => ['placeholder' => 'Select Company Name...'],
-                        'pluginOptions' => ['allowClear' => true, 'width' => '100%'],
-                    ]) ?>
-                </div>
-                <div class="col-12 col-md-4">
-                    <?= $form->field($model, 'project_name')->label('Project Name')->textInput(['maxlength' => true, 'placeholder' => 'Project Name']) ?>
-                </div>
-                <div class="col-12 col-md-4">
-                    <?= $form->field($model, 'address')->label('Address')->textarea(['maxlength' => true, 'placeholder' => 'Address']) ?>
-                </div>
-                <div class="col-12 d-none">
-                    <?= $form->field($model, 'alter_reason')->textarea([
-                        'rows' => 3,
-                        'maxlength' => true,
-                        'placeholder' => $isChildQuotation ? 'Enter alter reason' : 'Alter Reason (Optional for main quotation)',
-                    ])->label($isChildQuotation ? null : 'Alter Reason') ?>
-                </div>
-            </div>
-        </div>
-
         <input type="hidden" value="<?= (int) $quotenum ?>" id="quotenum">
 
-        <div class="section-block">
-            <div class="section-header">
-                <div class="header-icon" style="background:#8b5cf6;"><i class="fas fa-file-invoice"></i></div>
-                <h4>Quotation Details</h4>
-            </div>
-            <div class="row g-3">
-                <?php if ($simple): ?>
-                    <?= Html::activeHiddenInput($model, 'quote_for') ?>
-                    <?= Html::activeHiddenInput($model, 'deployment_type', ['id' => 'clientquotation-deployment_type']) ?>
-                <?php else: ?>
-                <div class="col-12 col-md-4">
-                    <?= $form->field($model, 'quote_for')->dropDownList($quoteForOptions, ['prompt' => 'Select Quote For']) ?>
-                </div>
-                <div class="col-12 col-md-4">
-                    <?= $form->field($model, 'deployment_type', ['options' => ['class' => 'form-group mb-3 custom-form required']])
-                        ->dropDownList(\backend\models\ClientQuotation::deploymentTypeOptions()) ?>
-                </div>
-                <?php endif; ?>
-                <div class="col-12 col-md-4">
-                    <?= $form->field($model, 'quote_no')->textInput(['maxlength' => true, 'placeholder' => 'Quotation Number', 'readonly' => true]) ?>
-                </div>
-                <div class="col-12 col-md-6<?= $simple ? ' d-none' : '' ?>">
-                    <div class="quote-by-field-wrap">
-                        <?= $form->field($model, 'alternate_quote_by')->label('Additional Quote By')->widget(Select2::class, [
-                            'data' => $userOptions,
-                            'options' => ['placeholder' => 'Select Additional Quote By...'],
-                            'pluginOptions' => [
-                                'allowClear' => true,
-                                'width' => '100%',
-                                'ajax' => [
-                                    'url' => Url::to(['additional-quote-by-users']),
-                                    'dataType' => 'json',
-                                    'delay' => 250,
-                                    'data' => new JsExpression('function(p){return{term:p.term||""};}'),
-                                    'processResults' => new JsExpression('function(d){return d;}'),
-                                    'cache' => true,
-                                ],
-                                'minimumInputLength' => 0,
-                            ],
-                        ]) ?>
-                        <button type="button" class="btn btn-outline-primary quote-by-action-btn" id="open-add-quote-by-modal">
-                            Add Quote By
-                        </button>
+        <div class="row g-3 qf-row">
+            <!-- Client, project and addresses -->
+            <div class="col-12 col-xl-8">
+                <div class="section-block">
+                    <div class="section-header">
+                        <div class="header-icon"><i class="fas fa-user"></i></div>
+                        <h4>Client &amp; Addresses</h4>
                     </div>
-                    <div class="quote-by-error" id="alternate-quote-by-help"></div>
-                </div>
-                <div class="col-12 col-md-4 d-none">
-                    <?= $form->field($model, 'version')->textInput(['maxlength' => true, 'placeholder' => 'version']) ?>
-                </div>
-                <div class="col-12 col-md-4 d-none">
-                    <?php $model->quote_date = $model->quote_date ?: date('Y-m-d'); ?>
-                    <?= $form->field($model, 'quote_date')->widget(DatePicker::class, [
-                        'type' => DatePicker::TYPE_INPUT,
-                        'options' => ['class' => 'form-control d-none', 'readonly' => true],
-                        'pluginOptions' => ['format' => 'yyyy-mm-dd', 'autoclose' => true],
-                    ]) ?>
-                </div>
-            </div>
-        </div>
+                    <div class="row g-3">
+                        <div class="col-12 col-md-6">
+                            <?= $form->field($model, 'client_id')->label($simple ? 'Client' : 'Company Name')->widget(Select2::class, [
+                                'data' => $clientOptions,
+                                'options' => ['placeholder' => $simple ? 'Select client...' : 'Select Company Name...'],
+                                'pluginOptions' => ['allowClear' => true, 'width' => '100%'],
+                            ]) ?>
+                        </div>
+                        <div class="col-12 col-md-6">
+                            <?= $form->field($model, 'project_name')->label('Project Name')->textInput(['maxlength' => true, 'placeholder' => 'e.g. Terrace garden — HSR Layout']) ?>
+                        </div>
 
-        <div class="section-block">
-            <div class="section-header">
-                <div class="header-icon" style="background:#7366ff;"><i class="fas fa-list-ul"></i></div>
-                <h4>Items</h4>
-            </div>
-            <div class="row g-3 mb-2">
-                <div class="col-12 col-md-4">
-                    <?= $form->field($model, 'tax_mode')->dropDownList(\backend\components\LineItems::taxModeOptions(), ['id' => 'quote-tax-mode', 'class' => 'form-select form-select-sm'])
-                        ->hint('Set from the client; change it if the site is in another state.') ?>
+                        <div class="col-12 col-md-6">
+                            <div class="qf-addr-head required">
+                                <label class="form-label" for="clientquotation-address">Billing address</label>
+                            </div>
+                            <?= $form->field($model, 'address', ['options' => ['class' => 'form-group mb-0 custom-form']])->label(false)
+                                ->textarea(['maxlength' => 500, 'rows' => 4, 'class' => 'form-control form-control-sm qf-addr',
+                                            'readonly' => true, 'placeholder' => 'Pick a client — their address fills in here'])
+                                ->hint('<span id="qf-bill-hint">Taken from the client\'s saved address.</span>') ?>
+                        </div>
+                        <div class="col-12 col-md-6">
+                            <?php $model->ship_same_as_billing = $model->ship_same_as_billing === null ? 1 : (int)$model->ship_same_as_billing; ?>
+                            <div class="qf-addr-head">
+                                <span class="form-label">Shipping address</span>
+                                <?= $form->field($model, 'ship_same_as_billing', ['options' => ['class' => 'mb-0'], 'enableAjaxValidation' => false])
+                                    ->checkbox(['label' => 'Same as billing address']) ?>
+                            </div>
+                            <div class="qf-ship-same" id="qf-ship-same" aria-live="polite">
+                                <span class="qf-ship-tag"><i class="fas fa-check"></i> Ships to the billing address</span>
+                                <div id="qf-ship-mirror"></div>
+                            </div>
+                            <div id="qf-ship-field">
+                                <?= $form->field($model, 'shipping_address', ['options' => ['class' => 'form-group mb-0 custom-form']])->label(false)
+                                    ->textarea(['maxlength' => 1000, 'rows' => 4, 'class' => 'form-control form-control-sm qf-addr',
+                                                'placeholder' => 'Site / delivery address — door no., street, area, city, PIN'])
+                                    ->hint('Printed as SHIP TO on the quotation PDF.') ?>
+                            </div>
+                        </div>
+
+                        <div class="col-12 d-none">
+                            <?= $form->field($model, 'alter_reason')->textarea([
+                                'rows' => 3,
+                                'maxlength' => true,
+                                'placeholder' => $isChildQuotation ? 'Enter alter reason' : 'Alter Reason (Optional for main quotation)',
+                            ])->label($isChildQuotation ? null : 'Alter Reason') ?>
+                        </div>
+                    </div>
                 </div>
-                <div class="col-12 col-md-4">
+            </div>
+
+            <!-- Quote number, validity, GST -->
+            <div class="col-12 col-xl-4">
+                <div class="section-block qf-meta">
+                    <div class="section-header">
+                        <div class="header-icon" style="background:#8b5cf6;"><i class="fas fa-file-invoice"></i></div>
+                        <h4>Quotation Details</h4>
+                    </div>
+                    <?php if ($simple): ?>
+                        <?= Html::activeHiddenInput($model, 'quote_for') ?>
+                        <?= Html::activeHiddenInput($model, 'deployment_type', ['id' => 'clientquotation-deployment_type']) ?>
+                    <?php else: ?>
+                        <?= $form->field($model, 'quote_for')->dropDownList($quoteForOptions, ['prompt' => 'Select Quote For']) ?>
+                        <?= $form->field($model, 'deployment_type', ['options' => ['class' => 'form-group mb-3 custom-form required']])
+                            ->dropDownList(\backend\models\ClientQuotation::deploymentTypeOptions()) ?>
+                    <?php endif; ?>
+                    <?= $form->field($model, 'quote_no')->textInput(['maxlength' => true, 'placeholder' => 'Quotation Number', 'readonly' => true]) ?>
                     <?= $form->field($model, 'valid_until')->widget(DatePicker::class, [
                         'type' => DatePicker::TYPE_INPUT,
                         'options' => ['class' => 'form-control form-control-sm', 'placeholder' => 'YYYY-MM-DD', 'autocomplete' => 'off'],
                         'pluginOptions' => ['format' => 'yyyy-mm-dd', 'autoclose' => true, 'todayHighlight' => true, 'startDate' => date('Y-m-d')],
                     ])->hint('Usually 15–30 days.') ?>
+                    <?= $form->field($model, 'tax_mode')->dropDownList(\backend\components\LineItems::taxModeOptions(), ['id' => 'quote-tax-mode', 'class' => 'form-select form-select-sm'])
+                        ->hint('Set from the client; change it if the site is in another state.') ?>
+
+                    <div class="<?= $simple ? 'd-none' : '' ?>">
+                        <div class="quote-by-field-wrap">
+                            <?= $form->field($model, 'alternate_quote_by')->label('Additional Quote By')->widget(Select2::class, [
+                                'data' => $userOptions,
+                                'options' => ['placeholder' => 'Select Additional Quote By...'],
+                                'pluginOptions' => [
+                                    'allowClear' => true,
+                                    'width' => '100%',
+                                    'ajax' => [
+                                        'url' => Url::to(['additional-quote-by-users']),
+                                        'dataType' => 'json',
+                                        'delay' => 250,
+                                        'data' => new JsExpression('function(p){return{term:p.term||""};}'),
+                                        'processResults' => new JsExpression('function(d){return d;}'),
+                                        'cache' => true,
+                                    ],
+                                    'minimumInputLength' => 0,
+                                ],
+                            ]) ?>
+                            <button type="button" class="btn btn-outline-primary quote-by-action-btn" id="open-add-quote-by-modal">
+                                Add Quote By
+                            </button>
+                        </div>
+                        <div class="quote-by-error" id="alternate-quote-by-help"></div>
+                    </div>
+                    <div class="d-none">
+                        <?= $form->field($model, 'version')->textInput(['maxlength' => true, 'placeholder' => 'version']) ?>
+                        <?php $model->quote_date = $model->quote_date ?: date('Y-m-d'); ?>
+                        <?= $form->field($model, 'quote_date')->widget(DatePicker::class, [
+                            'type' => DatePicker::TYPE_INPUT,
+                            'options' => ['class' => 'form-control d-none', 'readonly' => true],
+                            'pluginOptions' => ['format' => 'yyyy-mm-dd', 'autoclose' => true],
+                        ]) ?>
+                    </div>
                 </div>
+            </div>
+        </div>
+
+        <!-- Line items -->
+        <div class="section-block">
+            <div class="section-header">
+                <div class="header-icon" style="background:#7366ff;"><i class="fas fa-list-ul"></i></div>
+                <h4>Items</h4>
+                <span class="qf-sub">Totals update as you type</span>
             </div>
             <?= $this->render('@backend/views/_ui/_line_items', [
                 'name'         => 'QuoteItems',
@@ -172,61 +215,76 @@ $indexUrl = Url::to(['index']);
                 'totalTarget'  => '#clientquotation-estimation_cost',
                 'errors'       => $lineErrors ?? [],
             ]) ?>
-            <div class="row g-3 mt-1">
-                <div class="col-12">
-                    <fieldset class="mb-0">
-                        <legend class="form-label fs-6 mb-1">Include product images in the quotation?</legend>
-                        <?php $inc = (int)$model->include_images; ?>
-                        <div class="form-check form-check-inline">
-                            <input class="form-check-input" type="radio" name="ClientQuotation[include_images]" id="quote-images-yes" value="1"<?= $inc ? ' checked' : '' ?>>
-                            <label class="form-check-label" for="quote-images-yes">Yes — add a page with each product's name and images</label>
+            <?php if (!$simple): ?><p class="small text-muted mb-0 mt-2"><i class="fas fa-info-circle me-1"></i>With items added, the estimation cost is the quote total and fills in automatically. Without items, enter it by hand and attach the quotation PDF as before.</p><?php endif; ?>
+        </div>
+
+        <div class="row g-3 qf-row">
+            <!-- Terms and notes -->
+            <div class="col-12 col-xl-8">
+                <div class="section-block">
+                    <div class="section-header">
+                        <div class="header-icon" style="background:#0ea5e9;"><i class="fas fa-align-left"></i></div>
+                        <h4>Terms &amp; Notes</h4>
+                        <span class="qf-sub">One per line — printed as a list</span>
+                    </div>
+                    <div class="row g-3">
+                        <div class="col-12 col-md-6">
+                            <?= $form->field($model, 'terms', ['options' => ['class' => 'form-group mb-0 custom-form']])->textarea(['rows' => 8, 'class' => 'form-control form-control-sm', 'placeholder' => 'One term per line'])->label('Terms & Conditions') ?>
                         </div>
-                        <div class="form-check form-check-inline">
+                        <div class="col-12 col-md-6">
+                            <?= $form->field($model, 'notes', ['options' => ['class' => 'form-group mb-0 custom-form']])->textarea(['rows' => 8, 'class' => 'form-control form-control-sm', 'placeholder' => 'One note per line'])->label('Notes') ?>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- PDF options and attachment -->
+            <div class="col-12 col-xl-4">
+                <div class="section-block">
+                    <div class="section-header">
+                        <div class="header-icon" style="background:#10b981;"><i class="fas fa-file-pdf"></i></div>
+                        <h4>PDF &amp; Attachment</h4>
+                    </div>
+                    <fieldset class="qf-opt-group mb-0">
+                        <legend class="form-label mb-1" style="font-size:inherit;">Product images in the PDF</legend>
+                        <?php $inc = (int)$model->include_images; ?>
+                        <div class="form-check">
+                            <input class="form-check-input" type="radio" name="ClientQuotation[include_images]" id="quote-images-yes" value="1"<?= $inc ? ' checked' : '' ?>>
+                            <label class="form-check-label" for="quote-images-yes">Yes — add a page with each product's images</label>
+                        </div>
+                        <div class="form-check">
                             <input class="form-check-input" type="radio" name="ClientQuotation[include_images]" id="quote-images-no" value="0"<?= $inc ? '' : ' checked' ?>>
                             <label class="form-check-label" for="quote-images-no">No</label>
                         </div>
-                        <div class="form-text">Only catalogue products that have images are shown. Use Preview to check the result.</div>
+                        <div class="form-text">Only catalogue products that have images are shown.</div>
                     </fieldset>
-                </div>
-            </div>
-            <div class="row g-3 mt-1">
-                <div class="col-12 col-md-6">
-                    <?= $form->field($model, 'terms')->textarea(['rows' => 3, 'class' => 'form-control form-control-sm', 'placeholder' => 'One term per line'])->label('Terms & Conditions (one per line)') ?>
-                </div>
-                <div class="col-12 col-md-6">
-                    <?= $form->field($model, 'notes')->textarea(['rows' => 3, 'class' => 'form-control form-control-sm', 'placeholder' => 'One note per line'])->label('Notes (one per line)') ?>
-                </div>
-            </div>
-            <?php if (!$simple): ?><p class="small text-muted mb-0"><i class="fas fa-info-circle me-1"></i>With items added, the estimation cost below is the quote total and fills in automatically. Without items, enter it by hand and attach the quotation PDF as before.</p><?php endif; ?>
-        </div>
 
-        <div class="section-block">
-            <div class="section-header">
-                <div class="header-icon" style="background:#10b981;"><i class="fas fa-coins"></i></div>
-                <h4>Financials &amp; Attachment</h4>
-            </div>
-            <div class="row g-3 align-items-center">
-                <div class="col-12 col-md-4<?= $simple ? ' d-none' : '' ?>">
-                    <?= $form->field($model, 'estimation_cost', [
-                            'options' => ['class' => 'form-group mb-3 custom-form required', 'id' => 'estimation-cost-field'],
-                        ])->textInput(['type' => 'number', 'step' => '1', 'min' => '1', 'max' => '999999999', 'maxlength' => true, 'placeholder' => 'Estimated Cost', 'inputmode' => 'numeric', 'pattern' => '[0-9]*']) ?>
-                    <small id="estimation-cost-optional-hint" class="text-muted d-none">Optional for a Trial quotation. Leave blank to omit it from the proposal.</small>
-                </div>
-                <?php if ($showFile): ?>
-                    <div class="col-12 col-md-5">
-                        <?= $form->field($fileModel, 'file_path', ['enableClientValidation' => !$simple, 'enableAjaxValidation' => false])->fileInput([
-                            'accept' => 'application/pdf,.pdf',
-                            'class' => 'form-control form-control-sm',
-                        ])->label($simple ? 'Attachment (optional PDF — drawings, brochure)' : 'Quotation File (PDF only)') ?>
+                    <div class="qf-opt-group<?= $simple ? ' d-none' : '' ?>">
+                        <?= $form->field($model, 'estimation_cost', [
+                                'options' => ['class' => 'form-group mb-0 custom-form required', 'id' => 'estimation-cost-field'],
+                            ])->textInput(['type' => 'number', 'step' => '1', 'min' => '1', 'max' => '999999999', 'maxlength' => true, 'placeholder' => 'Estimated Cost', 'inputmode' => 'numeric', 'pattern' => '[0-9]*']) ?>
+                        <small id="estimation-cost-optional-hint" class="text-muted d-none">Optional for a Trial quotation. Leave blank to omit it from the proposal.</small>
                     </div>
-                <?php endif; ?>
+
+                    <?php if ($showFile): ?>
+                        <div class="qf-opt-group">
+                            <?= $form->field($fileModel, 'file_path', [
+                                    'enableClientValidation' => !$simple, 'enableAjaxValidation' => false,
+                                    'options' => ['class' => 'form-group mb-0 custom-form' . ($simple ? ' qf-optional' : '')],
+                                ])->fileInput([
+                                'accept' => 'application/pdf,.pdf',
+                                'class' => 'form-control form-control-sm',
+                            ])->label($simple ? 'Attachment (optional PDF)' : 'Quotation File (PDF only)')
+                              ->hint($simple ? 'Drawings or a brochure, kept with the quote.' : null) ?>
+                            <button type="button" id="preview-doc" class="btn btn-sm btn-info mt-2" style="display:none;">Preview</button>
+                        </div>
+                    <?php endif; ?>
+                </div>
             </div>
         </div>
-
-        <button type="button" id="preview-doc" class="btn btn-info mt-1 mb-4" style="display:none;">Preview</button>
 
         <div class="action-footer shadow-sm">
-            <p class="text-muted mb-0 small">Review the file and quote details before saving the quotation record.</p>
+            <p class="text-muted mb-0 small"><i class="fas fa-info-circle me-1"></i>Check the items and both addresses before saving.</p>
             <div class="d-flex gap-2 flex-wrap">
                 <?= Html::a('Cancel', ['index'], [
                     'class'   => 'btn btn-outline-secondary',
@@ -325,15 +383,28 @@ $(function () {
     }
 
     // setTax: a client was picked — set the GST type from the client (on page load the saved one stays).
+    // Billing address comes straight from the client. Read-only when the client has one saved;
+    // if the client has none, the box opens so it can be typed in for this quote.
+    function setBillingLock(hasClient, hasAddress) {
+        var billEl = $('#clientquotation-address');
+        billEl.prop('readonly', !hasClient || hasAddress);
+        $('#qf-bill-hint').text(!hasClient ? 'Pick a client — their saved address fills in here.'
+            : (hasAddress ? 'Taken from the client\'s saved address. To change it, edit the client.'
+                          : 'This client has no saved address — type the billing address here.'));
+    }
     function loadClientAddress(clientId, setTax) {
-        if (!clientId) { $('#clientquotation-address').val('').trigger('change'); return; }
+        var billEl = $('#clientquotation-address');
+        if (!clientId) { billEl.val('').trigger('input').trigger('change'); setBillingLock(false, false); return; }
         $.ajax({
             url: '$getaddress', type: 'POST', data: { id: clientId },
             success: function (r) {
-                $('#clientquotation-address').val(r.address || '').trigger('change');
+                var addr = $.trim(r.address || '');
+                if (addr !== '' || setTax) billEl.val(addr).trigger('input').trigger('change');
+                setBillingLock(true, addr !== '');
                 if (setTax && r.tax_mode) { $('#quote-tax-mode').val(String(r.tax_mode)).trigger('change'); }
             },
             error: function () {
+                setBillingLock(true, false);
                 if (window.Swal) Swal.fire({title:'Error', text:'Error fetching address', icon:'error'});
             }
         });
@@ -656,7 +727,30 @@ $(function () {
         }, 0);
     });
 
-    loadClientAddress($('#clientquotation-client_id').val());
+    // Shipping address: ticked = ships to the billing address (shown read-only), unticked = its own box.
+    var shipSame = $('#clientquotation-ship_same_as_billing');
+    function mirrorBilling() {
+        var t = $.trim($('#clientquotation-address').val() || '');
+        var box = $('#qf-ship-mirror').empty();
+        if (t === '') box.append($('<span class="qf-ship-empty">').text('Enter the billing address first.'));
+        else box.text(t);
+    }
+    function syncShipping(focus) {
+        var same = shipSame.is(':checked');
+        $('#qf-ship-same').toggle(same);
+        $('#qf-ship-field').toggle(!same);
+        if (same) {
+            form.yiiActiveForm('updateAttribute', 'clientquotation-shipping_address', []);
+        } else if (focus) {
+            $('#clientquotation-shipping_address').trigger('focus');
+        }
+        mirrorBilling();
+    }
+    shipSame.on('change', function () { syncShipping(true); });
+    $('#clientquotation-address').on('input change', mirrorBilling);
+    syncShipping(false);
+
+    loadClientAddress($('#clientquotation-client_id').val(), false);
     updateQuoteNumber();
 
     if (requireOfficialContactBeforeCreate) enforceCurrentUserOfficialContact();
