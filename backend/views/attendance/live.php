@@ -95,8 +95,7 @@ if ($simple) {
 #live-filter-form .select2-selection--single{display:flex;align-items:center}
 #live-filter-form .btn-sm{display:inline-flex;align-items:center}
 #live-filter-form .select2-selection--single .select2-selection__rendered{line-height:30px !important;padding-top:0;padding-bottom:0}
-#live-filter-form .select2-selection--single .select2-selection__arrow,
-#live-filter-form .select2-selection--single .select2-selection__clear{height:30px !important;top:1px}
+#live-filter-form .select2-selection--single .select2-selection__arrow{height:30px !important;top:1px}
 #live-filter-form .select2-container{display:block;margin:0}
 .late-pill{display:inline-block;min-width:1.6rem;padding:.1rem .45rem;border-radius:50rem;font-size:.78rem;font-weight:700;background:#fdecec;color:#c0392b}
 .late-pill--total{background:#eef0f3;color:#5a6472}
