@@ -26,6 +26,7 @@ $pretty  = $phone && strlen($phone) > 10 ? '+' . substr($phone, 0, -10) . ' ' . 
      data-lead="<?= $byPhone ? 0 : (int)$lead->id ?>" data-phone="<?= $byPhone ? Html::encode($phone) : '' ?>" data-last="<?= $last ?>"
      data-poll-url="<?= Url::to(['/whatsapp/poll'] + $who) ?>"
      data-send-url="<?= Url::to(['/whatsapp/send']) ?>"
+     data-file-url="<?= Url::to(['/whatsapp/send-file']) ?>"
      data-session="<?= $sessionOpen ? 1 : 0 ?>">
 
     <div class="wa-head">
@@ -93,7 +94,16 @@ $pretty  = $phone && strlen($phone) > 10 ? '+' . substr($phone, 0, -10) . ' ' . 
                     : 'Ask an admin to create one.' ?></div>
         <?php endif; ?>
 
+        <!-- Chosen file, shown above the box until it is sent or removed (js/whatsapp.js). -->
+        <div class="wa-attach d-none" id="wa-attach" aria-live="polite">
+            <span class="wa-attach-thumb" id="wa-attach-thumb"></span>
+            <span class="wa-attach-info"><span class="wa-attach-name" id="wa-attach-name"></span><span class="wa-attach-meta" id="wa-attach-meta"></span></span>
+            <button type="button" class="wa-attach-remove" id="wa-attach-remove" aria-label="Remove file" title="Remove"><i class="fas fa-xmark"></i></button>
+        </div>
         <form class="wa-form" id="wa-form" autocomplete="off">
+            <input type="file" id="wa-file" class="d-none" tabindex="-1"
+                   accept="image/jpeg,image/png,video/mp4,video/3gpp,audio/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv">
+            <button type="button" class="wa-clip" id="wa-clip" <?= $sessionOpen ? '' : 'disabled' ?> aria-label="Attach a file" title="Attach a photo or document"><i class="fas fa-paperclip"></i></button>
             <textarea class="form-control" id="wa-text" rows="1" maxlength="4096" placeholder="Type a message"
                       <?= $sessionOpen ? '' : 'disabled' ?> aria-label="Message"></textarea>
             <button type="submit" class="wa-send" id="wa-send" <?= $sessionOpen ? '' : 'disabled' ?> aria-label="Send"><i class="fas fa-paper-plane"></i></button>

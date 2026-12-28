@@ -34,7 +34,7 @@
     function setSession(open) {
         $chat().attr('data-session', open ? 1 : 0);
         $('#wa-window').toggleClass('d-none', !!open);
-        $('#wa-text, #wa-send').prop('disabled', !open);
+        $('#wa-text, #wa-send, #wa-clip').prop('disabled', !open);
     }
 
     function poll() {
@@ -71,6 +71,7 @@
         }
         $body.html('<div class="wa-loading"><div class="spinner-border spinner-border-sm me-2" role="status"></div>Opening chat…</div>');
         stopPolling();
+        clearFile();
         $(document).trigger('wa:open', [url]);
         $.ajax({url: url, dataType: 'html', timeout: 20000})
             .done(function (html) {
@@ -131,7 +132,99 @@
     $(document).on('submit', '#wa-form', function (e) {
         e.preventDefault();
         var text = $.trim($('#wa-text').val());
-        if (text && !busy) { send({text: text}, $('#wa-send')); }
+        if (busy) { return; }
+        if (picked) { sendFile(text); return; }
+        if (text) { send({text: text}, $('#wa-send')); }
+    });
+
+    // ── Files: pick (📎, paste or drop), show above the box, send with the text as caption ──
+
+    var picked = null, pickedUrl = null;
+    var LIMITS_MB = {image: 5, other: 16};
+
+    function sizeLabel(b) { return b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB'; }
+
+    function clearFile() {
+        picked = null;
+        if (pickedUrl) { URL.revokeObjectURL(pickedUrl); pickedUrl = null; }
+        $('#wa-file').val('');
+        $('#wa-attach').addClass('d-none');
+        $('#wa-text').attr('placeholder', 'Type a message');
+    }
+
+    function pickFile(file) {
+        if (!file || !$('#wa-form').length) { return; }
+        if (String($chat().attr('data-session')) !== '1') {
+            Swal.fire({icon: 'info', title: 'Send a template first', text: 'WhatsApp only allows files after the client has written in the last 24 hours.'});
+            return;
+        }
+        var isImg = /^image\/(jpeg|png)$/.test(file.type), max = isImg ? LIMITS_MB.image : LIMITS_MB.other;
+        if (file.size > max * 1048576) {
+            Swal.fire({icon: 'warning', title: 'File too large', text: (isImg ? 'Photos' : 'Files') + ' can be at most ' + max + ' MB on WhatsApp.'});
+            return;
+        }
+        clearFile();
+        picked = file;
+        var ext = (file.name.split('.').pop() || '').toUpperCase(), $thumb = $('#wa-attach-thumb').empty();
+        if (isImg) {
+            pickedUrl = URL.createObjectURL(file);
+            $thumb.append($('<img alt="">').attr('src', pickedUrl));
+        } else {
+            var icon = /pdf/i.test(ext) ? 'fa-file-pdf' : /docx?/i.test(ext) ? 'fa-file-word' : /xlsx?|csv/i.test(ext) ? 'fa-file-excel'
+                : /pptx?/i.test(ext) ? 'fa-file-powerpoint' : /^video\//.test(file.type) ? 'fa-file-video' : /^audio\//.test(file.type) ? 'fa-file-audio' : 'fa-file-lines';
+            $thumb.append('<i class="fas ' + icon + '"></i>');
+        }
+        $('#wa-attach-name').text(file.name);
+        $('#wa-attach-meta').text((ext ? ext + ' · ' : '') + sizeLabel(file.size));
+        $('#wa-attach').removeClass('d-none');
+        $('#wa-text').attr('placeholder', 'Add a caption (optional)').trigger('focus');
+    }
+
+    function sendFile(caption) {
+        var $c = $chat(), $btn = $('#wa-send'), fd = new FormData();
+        fd.append(yii.getCsrfParam(), yii.getCsrfToken());
+        fd.append('file', picked, picked.name);
+        fd.append('caption', caption || '');
+        if (String($c.attr('data-phone') || '') !== '') { fd.append('phone', $c.attr('data-phone')); } else { fd.append('lead', $c.data('lead')); }
+        busy = true;
+        $btn.prop('disabled', true).addClass('is-busy');
+        $('#wa-attach').addClass('is-sending');
+        $.ajax({url: $c.data('file-url'), type: 'POST', data: fd, processData: false, contentType: false, dataType: 'json', timeout: 150000})
+            .done(function (r) {
+                if (r && r.html) { append(r.html, r.last); }
+                if (r && r.success) {
+                    clearFile();
+                    $('#wa-text').val('').trigger('input');
+                } else {
+                    Swal.fire({icon: 'warning', title: 'Not sent', text: (r && r.message) || 'WhatsApp did not accept the file.'});
+                }
+            })
+            .fail(function (xhr, textStatus) { UI.showFailure(xhr, textStatus); })
+            .always(function () {
+                busy = false;
+                $('#wa-attach').removeClass('is-sending');
+                $btn.removeClass('is-busy').prop('disabled', String($c.attr('data-session')) !== '1');
+            });
+    }
+
+    $(document).on('click', '#wa-clip', function () { $('#wa-file').trigger('click'); });
+    $(document).on('change', '#wa-file', function () { if (this.files && this.files[0]) { pickFile(this.files[0]); } });
+    $(document).on('click', '#wa-attach-remove', function () { clearFile(); $('#wa-text').trigger('focus'); });
+    // Paste a screenshot into the box.
+    $(document).on('paste', '#wa-text', function (e) {
+        var items = (e.originalEvent.clipboardData || {}).files;
+        if (items && items.length) { e.preventDefault(); pickFile(items[0]); }
+    });
+    // Drag a file onto the chat.
+    $(document).on('dragover', '#wa-chat', function (e) { e.preventDefault(); $(this).addClass('is-drop'); });
+    $(document).on('dragleave drop', '#wa-chat', function (e) {
+        if (e.type === 'dragleave' && this.contains(e.originalEvent.relatedTarget)) { return; }
+        $(this).removeClass('is-drop');
+        if (e.type === 'drop') {
+            e.preventDefault();
+            var f = e.originalEvent.dataTransfer && e.originalEvent.dataTransfer.files;
+            if (f && f.length) { pickFile(f[0]); }
+        }
     });
 
     // Templates: one input per {{n}}, live preview, send.

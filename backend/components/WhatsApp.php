@@ -115,9 +115,9 @@ class WhatsApp
     }
 
     /** Calls the API and records the message (status "failed" with the reason when WhatsApp refuses it). */
-    private static function send(string $to, ?int $leadId, string $type, string $body, ?string $template, array $payload): WhatsappMessage
+    private static function send(string $to, ?int $leadId, string $type, string $body, ?string $template, array $payload, array $extra = []): WhatsappMessage
     {
-        $msg = new WhatsappMessage([
+        $msg = new WhatsappMessage($extra + [
             'lead_id'    => $leadId,
             'phone'      => $to,
             'direction'  => WhatsappMessage::DIR_OUT,
@@ -145,6 +145,157 @@ class WhatsApp
         }
         $msg->save(false);
         return $msg;
+    }
+
+    // ── Files (photos, PDFs, voice notes, videos) ────────────────────────────
+
+    /**
+     * What may be sent, by message kind: allowed MIME types and the size limit WhatsApp sets.
+     * Anything that is not a photo / video / voice note goes as a document.
+     */
+    public const SEND_LIMITS = [
+        'image'    => ['mimes' => ['image/jpeg', 'image/png'], 'mb' => 5],
+        'video'    => ['mimes' => ['video/mp4', 'video/3gpp'], 'mb' => 16],
+        'audio'    => ['mimes' => ['audio/aac', 'audio/mp4', 'audio/mpeg', 'audio/amr', 'audio/ogg'], 'mb' => 16],
+        'document' => ['mimes' => [
+            'application/pdf', 'text/plain', 'text/csv',
+            'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+            'application/vnd.ms-excel', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'application/vnd.ms-powerpoint', 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+        ], 'mb' => 16],
+    ];
+
+    /** Message kind for a file about to be sent, or null when WhatsApp does not take that type. */
+    public static function kindForMime(string $mime): ?string
+    {
+        foreach (self::SEND_LIMITS as $kind => $rule) {
+            if (in_array($mime, $rule['mimes'], true)) {
+                return $kind;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Sends a file stored at $file (already copied into WhatsappMessage::mediaRoot()):
+     * uploads it to WhatsApp, then sends it as a photo / video / voice note / document.
+     * The message row keeps the CRM copy so it can be opened again later.
+     */
+    public static function sendMedia(string $to, string $file, string $mime, string $name, string $caption, ?int $leadId): WhatsappMessage
+    {
+        $kind  = self::kindForMime($mime) ?? 'document';
+        $label = '[' . ucfirst($kind === 'image' ? 'photo' : $kind) . '] ' . $name;
+        $extra = [
+            'media_mime' => $mime,
+            'media_name' => $name,
+            'media_size' => (int)@filesize($file),
+            'media_path' => ltrim(str_replace('\\', '/', substr($file, strlen(WhatsappMessage::mediaRoot()))), '/'),
+        ];
+
+        if (!self::isConfigured()) {
+            return self::send($to, $leadId, $kind, $caption !== '' ? $caption : $label, null, [], $extra);
+        }
+        [$ok, $res] = self::uploadMedia($file, $mime, $name);
+        if (!$ok) {
+            $msg = new WhatsappMessage($extra + [
+                'lead_id' => $leadId, 'phone' => $to, 'direction' => WhatsappMessage::DIR_OUT, 'msg_type' => $kind,
+                'body' => $caption !== '' ? $caption : $label, 'status' => 'failed', 'is_read' => 1,
+                'error' => 'Could not upload the file to WhatsApp: ' . self::explainError($res),
+                'created_by' => Yii::$app->has('user') && !Yii::$app->user->isGuest ? (int)Yii::$app->user->id : null,
+                'created_at' => date('Y-m-d H:i:s'),
+            ]);
+            $msg->save(false);
+            return $msg;
+        }
+        $media = ['id' => (string)$res['id']];
+        if ($caption !== '' && $kind !== 'audio') {
+            $media['caption'] = mb_substr($caption, 0, 1024);
+        }
+        if ($kind === 'document') {
+            $media['filename'] = $name;
+        }
+        return self::send($to, $leadId, $kind, $caption !== '' ? $caption : $label, null,
+            ['type' => $kind, $kind => $media], $extra + ['media_id' => (string)$res['id']]);
+    }
+
+    /** Uploads a file to WhatsApp: [ok, ['id' => media id] | error response]. */
+    private static function uploadMedia(string $file, string $mime, string $name): array
+    {
+        $ch = curl_init(self::GRAPH . self::apiVersion() . '/' . Settings::get('wa.phoneNumberId') . '/media');
+        curl_setopt_array($ch, [
+            CURLOPT_POST           => true,
+            CURLOPT_POSTFIELDS     => ['messaging_product' => 'whatsapp', 'type' => $mime, 'file' => new \CURLFile($file, $mime, $name)],
+            CURLOPT_HTTPHEADER     => ['Authorization: Bearer ' . Settings::get('wa.accessToken'), 'Accept: application/json'],
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT        => 120,
+            CURLOPT_CONNECTTIMEOUT => 10,
+        ]);
+        $raw  = curl_exec($ch);
+        $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $err  = curl_error($ch);
+        curl_close($ch);
+        if ($raw === false) {
+            return [false, ['error' => ['message' => 'Could not reach WhatsApp: ' . $err]]];
+        }
+        $json = json_decode((string)$raw, true) ?: [];
+        if ($code < 200 || $code >= 300 || empty($json['id'])) {
+            Yii::warning("WhatsApp media upload → $code: $raw", __METHOD__);
+            return [false, $json];
+        }
+        return [true, $json];
+    }
+
+    /**
+     * Makes sure the CRM has its own copy of a received file (WhatsApp keeps it only
+     * 7 days): asks WhatsApp for a short-lived link, downloads, saves. Returns the path or null.
+     */
+    public static function fetchMedia(WhatsappMessage $m): ?string
+    {
+        if ($file = $m->mediaFile()) {
+            return $file;
+        }
+        if (!$m->media_id || !self::isConfigured()) {
+            return null;
+        }
+        [$ok, $info] = self::api('GET', rawurlencode($m->media_id));
+        if (!$ok || empty($info['url'])) {
+            Yii::warning('WhatsApp media ' . $m->media_id . ': no download link (' . self::explainError($info) . ')', __METHOD__);
+            return null;
+        }
+        $ch = curl_init((string)$info['url']);
+        curl_setopt_array($ch, [
+            CURLOPT_HTTPHEADER     => ['Authorization: Bearer ' . Settings::get('wa.accessToken')],
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_FOLLOWLOCATION => true,
+            CURLOPT_TIMEOUT        => 120,
+            CURLOPT_CONNECTTIMEOUT => 10,
+        ]);
+        $bytes = curl_exec($ch);
+        $code  = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+        if ($bytes === false || $code !== 200 || $bytes === '') {
+            Yii::warning('WhatsApp media ' . $m->media_id . ": download failed ($code)", __METHOD__);
+            return null;
+        }
+        $rel  = date('Y/m') . '/' . $m->id . '-' . self::safeFileName($m->mediaFileName());
+        $file = WhatsappMessage::mediaRoot() . '/' . $rel;
+        \yii\helpers\FileHelper::createDirectory(dirname($file));
+        if (file_put_contents($file, $bytes) === false) {
+            return null;
+        }
+        $m->updateAttributes([
+            'media_path' => $rel,
+            'media_size' => strlen($bytes),
+            'media_mime' => $m->media_mime ?: (string)($info['mime_type'] ?? 'application/octet-stream'),
+        ]);
+        return $file;
+    }
+
+    /** A file name safe to keep on disk (letters, numbers, . _ -). */
+    public static function safeFileName(string $name): string
+    {
+        $name = preg_replace('/[^A-Za-z0-9._-]+/', '_', basename($name)) ?: 'file';
+        return mb_substr(trim($name, '._') ?: 'file', -120);
     }
 
     // ── Templates & connection check ─────────────────────────────────────────

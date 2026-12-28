@@ -741,10 +741,10 @@ class UserAccess
             // the lead status permission and the converted list respectively.
             'lead/change-status' => ['lead/change-stage', 'lead/change-project-stage'],
             // WhatsApp chat on a lead: whoever may open the lead may chat on it.
-            'lead/view'          => ['whatsapp/chat', 'whatsapp/send', 'whatsapp/poll'],
-            'lead/view-assigned' => ['whatsapp/chat', 'whatsapp/send', 'whatsapp/poll'],
+            'lead/view'          => ['whatsapp/chat', 'whatsapp/send', 'whatsapp/poll', 'whatsapp/send-file', 'whatsapp/media'],
+            'lead/view-assigned' => ['whatsapp/chat', 'whatsapp/send', 'whatsapp/poll', 'whatsapp/send-file', 'whatsapp/media'],
             // WhatsApp inbox lists only conversations on leads the user may open (WhatsAppInbox).
-            'whatsapp/index'     => ['whatsapp/chat', 'whatsapp/send', 'whatsapp/poll'],
+            'whatsapp/index'     => ['whatsapp/chat', 'whatsapp/send', 'whatsapp/poll', 'whatsapp/send-file', 'whatsapp/media'],
             // Managing WhatsApp templates includes seeing the list.
             'whatsapp/template-create' => ['whatsapp/templates'],
             'whatsapp/template-delete' => ['whatsapp/templates'],

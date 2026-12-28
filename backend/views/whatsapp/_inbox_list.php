@@ -48,6 +48,13 @@ $palette = ['#25d366', '#128c7e', '#34b7f1', '#7c5cff', '#f59e0b', '#ef4444', '#
                 $snippet .= '<i class="fas ' . ($ticks[$m->status] ?? $ticks['sent']) . ' wa-tick-s" title="' . Html::encode(ucfirst($m->status)) . '"></i>';
             }
             $text = $m->body !== null && $m->body !== '' ? $m->body : ($m->template ? 'Template: ' . $m->template : '[' . $m->msg_type . ']');
+            if ($m->hasMedia()) {
+                // Like WhatsApp: an icon, then the caption or the file name.
+                [$mi, $ml] = ['image' => ['fa-camera', 'Photo'], 'video' => ['fa-video', 'Video'], 'audio' => ['fa-microphone', 'Voice message']][$m->mediaKind()] ?? ['fa-file-lines', $m->mediaFileName()];
+                $caption = trim(preg_replace('/^\[[^\]]+\]\s*/', '', (string)$m->body));
+                $text = $caption !== '' && $caption !== $m->media_name ? $caption : $ml;
+                $snippet .= '<i class="fas ' . $mi . ' wa-tick-s"></i>';
+            }
             $snippet .= Html::encode(mb_strimwidth(preg_replace('/\s+/', ' ', $text), 0, 140, '…'));
         }
         $opens = $canChat && ($lead || $canAnyNumber);

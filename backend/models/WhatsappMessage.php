@@ -22,6 +22,11 @@ use yii\db\ActiveRecord;
  * @property int|null    $created_by
  * @property string      $created_at
  * @property string|null $status_at
+ * @property string|null $media_id    WhatsApp's id for an attached file
+ * @property string|null $media_mime
+ * @property string|null $media_name  original file name
+ * @property int|null    $media_size  bytes
+ * @property string|null $media_path  CRM copy, relative to WhatsappMessage::mediaRoot()
  */
 class WhatsappMessage extends ActiveRecord
 {
@@ -44,5 +49,62 @@ class WhatsappMessage extends ActiveRecord
     public function isOutgoing(): bool
     {
         return (int)$this->direction === self::DIR_OUT;
+    }
+
+    /** Message types that carry a file. */
+    public const MEDIA_TYPES = ['image', 'document', 'audio', 'video', 'sticker'];
+
+    /** Folder that holds the CRM's copies of WhatsApp files (not web-accessible; served by whatsapp/media). */
+    public static function mediaRoot(): string
+    {
+        return \Yii::getAlias('@backend/runtime/whatsapp-media');
+    }
+
+    public function hasMedia(): bool
+    {
+        return in_array($this->msg_type, self::MEDIA_TYPES, true) && ($this->media_id || $this->media_path);
+    }
+
+    /** image | video | audio | document (stickers show as images). */
+    public function mediaKind(): string
+    {
+        return match ($this->msg_type) {
+            'image', 'sticker' => 'image',
+            'video'            => 'video',
+            'audio'            => 'audio',
+            default            => 'document',
+        };
+    }
+
+    /** Full path of the CRM copy, or null when it has not been downloaded yet. */
+    public function mediaFile(): ?string
+    {
+        if (!$this->media_path) {
+            return null;
+        }
+        $file = self::mediaRoot() . '/' . $this->media_path;
+        return is_file($file) ? $file : null;
+    }
+
+    /** File name to show / download as. */
+    public function mediaFileName(): string
+    {
+        if ($this->media_name) {
+            return $this->media_name;
+        }
+        $ext = [
+            'image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp', 'video/mp4' => 'mp4', 'video/3gpp' => '3gp',
+            'audio/ogg' => 'ogg', 'audio/mpeg' => 'mp3', 'audio/mp4' => 'm4a', 'audio/aac' => 'aac', 'audio/amr' => 'amr',
+            'application/pdf' => 'pdf',
+        ][strtok((string)$this->media_mime, ';')] ?? 'bin';
+        return 'whatsapp-' . $this->mediaKind() . '-' . $this->id . '.' . $ext;
+    }
+
+    /** "1.2 MB" */
+    public function mediaSizeLabel(): string
+    {
+        $b = (int)$this->media_size;
+        if ($b <= 0) { return ''; }
+        return $b >= 1048576 ? round($b / 1048576, 1) . ' MB' : max(1, (int)round($b / 1024)) . ' KB';
     }
 }

@@ -57,8 +57,27 @@ class WhatsappWebhookController extends \yii\web\Controller
                 }
             }
         }
+        if ($this->fetchLater) {
+            // Download received files once the 200 has gone out (WhatsApp keeps them only 7 days).
+            $ids = $this->fetchLater;
+            $response->on(Response::EVENT_AFTER_SEND, function () use ($ids) {
+                if (function_exists('fastcgi_finish_request')) {
+                    fastcgi_finish_request();
+                }
+                foreach (WhatsappMessage::findAll(['id' => $ids]) as $msg) {
+                    try {
+                        WhatsApp::fetchMedia($msg);
+                    } catch (\Throwable $e) {
+                        Yii::warning('WhatsApp media fetch failed: ' . $e->getMessage(), __METHOD__);
+                    }
+                }
+            });
+        }
         return 'OK'; // always 200, or Meta keeps retrying
     }
+
+    /** Ids of received messages whose files are downloaded after the response. */
+    private array $fetchLater = [];
 
     private function saveIncoming(array $m): void
     {
@@ -80,7 +99,17 @@ class WhatsappWebhookController extends \yii\web\Controller
         };
         $lead = WhatsApp::findLeadByPhone($phone);
 
-        (new WhatsappMessage([
+        // Files: keep WhatsApp's id now; the CRM copy is downloaded after Meta has its answer.
+        $media = [];
+        if (in_array($type, WhatsappMessage::MEDIA_TYPES, true) && !empty($m[$type]['id'])) {
+            $media = [
+                'media_id'   => (string)$m[$type]['id'],
+                'media_mime' => isset($m[$type]['mime_type']) ? mb_substr((string)$m[$type]['mime_type'], 0, 100) : null,
+                'media_name' => isset($m[$type]['filename']) ? mb_substr((string)$m[$type]['filename'], 0, 255) : null,
+            ];
+        }
+
+        $msg = new WhatsappMessage($media + [
             'lead_id'    => $lead?->id,
             'phone'      => $phone,
             'direction'  => WhatsappMessage::DIR_IN,
@@ -90,7 +119,11 @@ class WhatsappWebhookController extends \yii\web\Controller
             'status'     => 'received',
             'is_read'    => 0,
             'created_at' => isset($m['timestamp']) ? date('Y-m-d H:i:s', (int)$m['timestamp']) : date('Y-m-d H:i:s'),
-        ]))->save(false);
+        ]);
+        $msg->save(false);
+        if ($media) {
+            $this->fetchLater[] = (int)$msg->id;
+        }
     }
 
     private function saveStatus(array $s): void

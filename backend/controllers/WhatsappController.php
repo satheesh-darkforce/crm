@@ -20,6 +20,9 @@ use yii\web\Response;
  *   send  POST lead | phone, text | template, language, params[]
  *   poll  GET  ?lead=ID | ?phone=N &after=ID  new messages + updated ticks (every few seconds while open)
  *
+ *   media     GET  ?id=MSG[&download=1]  a file on a message (photo, PDF…), from the CRM copy
+ *   send-file POST lead | phone, file, caption  send a photo / document / voice note / video
+ *
  * By phone: any number for people who see all leads, otherwise only numbers of their leads.
  */
 class WhatsappController extends Controller
@@ -29,7 +32,7 @@ class WhatsappController extends Controller
     public function behaviors(): array
     {
         return parent::behaviors() + [
-            'verbs' => ['class' => \yii\filters\VerbFilter::class, 'actions' => ['send' => ['POST'], 'template-delete' => ['POST']]],
+            'verbs' => ['class' => \yii\filters\VerbFilter::class, 'actions' => ['send' => ['POST'], 'send-file' => ['POST'], 'template-delete' => ['POST']]],
         ];
     }
 
@@ -59,6 +62,80 @@ class WhatsappController extends Controller
             'unreadCount' => $unread ? (int)$provider->getTotalCount() : (int)WhatsAppInbox::conversations($q, true)->getTotalCount(),
             'configured'  => WhatsApp::isConfigured(),
         ]);
+    }
+
+    /** A file on a message, shown inline (photos, PDFs, audio, video) or downloaded (?download=1). */
+    public function actionMedia(int $id, int $download = 0): Response
+    {
+        $m = WhatsappMessage::findOne($id);
+        if (!$m || !$m->hasMedia() || (!WhatsAppInbox::leadForPhone((string)$m->phone) && !WhatsAppInbox::canChatAnyNumber())) {
+            throw new \yii\web\NotFoundHttpException('File not found.');
+        }
+        $file = WhatsApp::fetchMedia($m);
+        if (!$file) {
+            throw new \yii\web\NotFoundHttpException('This file is no longer available from WhatsApp (files can only be fetched within 7 days of being received).');
+        }
+        $mime = $m->media_mime ?: 'application/octet-stream';
+        // Only types a browser shows safely open inline; everything else downloads.
+        $inline = !$download && preg_match('#^(image/(jpeg|png|webp|gif)|application/pdf|audio/|video/)#', $mime);
+        Yii::$app->response->headers->set('X-Content-Type-Options', 'nosniff');
+        Yii::$app->response->headers->set('Cache-Control', 'private, max-age=86400');
+        return Yii::$app->response->sendFile($file, $m->mediaFileName(), ['mimeType' => $mime, 'inline' => (bool)$inline]);
+    }
+
+    /** Sends one file (multipart: lead | phone, file, caption). */
+    public function actionSendFile(): array
+    {
+        Yii::$app->response->format = Response::FORMAT_JSON;
+        [$lead, $phone] = $this->target();
+        if (!$phone) {
+            return ['success' => false, 'message' => 'This lead has no valid mobile number.'];
+        }
+        if (!WhatsApp::sessionOpen($phone)) {
+            return ['success' => false, 'message' => 'The client hasn\'t written in the last ' . WhatsApp::SESSION_HOURS . ' hours. WhatsApp only allows files after they reply — send a template first.'];
+        }
+
+        $up = \yii\web\UploadedFile::getInstanceByName('file');
+        if (!$up || $up->error === UPLOAD_ERR_NO_FILE) {
+            return ['success' => false, 'message' => 'Choose a file to send.'];
+        }
+        if (in_array($up->error, [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true)) {
+            return ['success' => false, 'message' => 'The file is larger than this server accepts (' . ini_get('upload_max_filesize') . ').'];
+        }
+        if ($up->error !== UPLOAD_ERR_OK) {
+            return ['success' => false, 'message' => 'The file could not be uploaded. Please try again.'];
+        }
+
+        // Trust the file's contents, not the name or what the browser says it is.
+        $mime = (string)\yii\helpers\FileHelper::getMimeType($up->tempName, null, false);
+        if ($mime === 'text/plain' && strtolower((string)$up->extension) === 'csv') {
+            $mime = 'text/csv';
+        }
+        $kind = WhatsApp::kindForMime($mime);
+        if ($kind === null) {
+            return ['success' => false, 'message' => 'WhatsApp does not accept this type of file. Send a photo (JPG, PNG), PDF, Word, Excel, PowerPoint, text, MP4 video or audio file.'];
+        }
+        $limit = WhatsApp::SEND_LIMITS[$kind]['mb'];
+        if ($up->size > $limit * 1048576) {
+            return ['success' => false, 'message' => ucfirst($kind === 'image' ? 'photos' : $kind . 's') . " can be at most {$limit} MB on WhatsApp."];
+        }
+
+        $name = mb_substr(trim(basename(str_replace('\\', '/', (string)$up->name))) ?: 'file', -200);
+        $rel  = date('Y/m') . '/out-' . bin2hex(random_bytes(6)) . '-' . WhatsApp::safeFileName($name);
+        $file = WhatsappMessage::mediaRoot() . '/' . $rel;
+        \yii\helpers\FileHelper::createDirectory(dirname($file));
+        if (!$up->saveAs($file)) {
+            return ['success' => false, 'message' => 'Could not save the file. Please try again.'];
+        }
+
+        $caption = mb_substr(trim((string)Yii::$app->request->post('caption', '')), 0, 1024);
+        $msg = WhatsApp::sendMedia($phone, $file, $mime, $name, $caption, $lead?->id);
+        return [
+            'success' => $msg->status !== 'failed',
+            'message' => $msg->status === 'failed' ? $msg->error : 'Sent.',
+            'html'    => $this->renderPartial('_message', ['m' => $msg]),
+            'last'    => (int)$msg->id,
+        ];
     }
 
     /** Templates: every template on the WhatsApp account with its review status. */
