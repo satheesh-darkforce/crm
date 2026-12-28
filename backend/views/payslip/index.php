@@ -94,7 +94,7 @@ $mkUrl     = fn(int $p) => Url::to(['index', 'page' => $p, 'month_year' => $filt
                         'autoclose'   => true,
                     ],
                     'options' => [
-                        'placeholder'  => 'Select Month &amp; Year',
+                        'placeholder'  => 'Select Month & Year',
                         'class'        => 'form-control form-control-sm',
                         'style'        => 'max-width:200px',
                         'autocomplete' => 'off',

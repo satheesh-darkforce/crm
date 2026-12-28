@@ -2,7 +2,6 @@
 
 namespace backend\controllers;
 
-use common\components\Utility;
 use backend\models\Developer;
 use backend\models\UploadPayslip;
 use PhpOffice\PhpSpreadsheet\IOFactory;
@@ -474,257 +473,58 @@ class PayslipUploadController extends Controller
     {
         $emp_code = $this->allowedEmpCode($emp_code);
         $model = $this->findModel($id);
-        $html  = $this->generatePayslipHtml($model, $emp_code, true);
+        $doc   = $this->payslipData($model, $emp_code);
 
-        $tempDir = Yii::getAlias('@runtime/mpdf');
-        if (!is_dir($tempDir)) {
-            mkdir($tempDir, 0777, true);
-        }
-
-        $mpdf = new \Mpdf\Mpdf([
-            'tempDir'       => $tempDir,
-            'format'        => 'A4',
-            'margin_left'   => 0,
-            'margin_right'  => 0,
-            'margin_top'    => 40,
-            'margin_bottom' => 0,
-        ]);
-        $mpdf->WriteHTML($html);
-        $pdfContent = $mpdf->Output('', \Mpdf\Output\Destination::STRING_RETURN);
-
-        $fileName = 'PaySlip_' . date('M_Y', strtotime($model->month_year)) . '.pdf';
         $response = Yii::$app->response;
         $response->format = \yii\web\Response::FORMAT_RAW;
         $response->headers->set('Content-Type', 'application/pdf');
-        $response->headers->set('Content-Disposition', 'attachment; filename="' . $fileName . '"');
-        $response->content = $pdfContent;
+        $response->headers->set('Content-Disposition', 'attachment; filename="' . \backend\components\PayslipDoc::fileName($doc) . '"');
+        $response->content = \backend\components\PayslipDoc::pdf($doc);
         return $response;
     }
 
     /**
-     * Generate payslip HTML for an employee from uploaded CSV — ported from Yii1 UploadPayslip::payslip().
+     * Payslip HTML for one employee from the uploaded CSV (browser view, with Print / Close).
      */
-    private function generatePayslipHtml(UploadPayslip $model, string $empCode, bool $isPdf = false): string
+    private function generatePayslipHtml(UploadPayslip $model, string $empCode): string
     {
-        $filePath = $model->file_path ? $this->resolveFilePath($model->file_path) : null;
+        return \backend\components\PayslipDoc::html($this->payslipData($model, $empCode), false, true);
+    }
 
-        // Find employee by emp_code or by logged-in user
-        if (!empty($empCode)) {
-            $employee = Developer::find()
-                ->select(['emp_code', 'developer_name', 'designation', 'doj', 'account_number', 'pf_details', 'esi_details', 'uan_details', 'pan', 'bank'])
-                ->where(['emp_code' => $empCode])
-                ->one();
-        } else {
-            $employee = Developer::find()
-                ->select(['emp_code', 'developer_name', 'designation', 'doj', 'account_number', 'pf_details', 'esi_details', 'uan_details', 'pan', 'bank'])
-                ->where(['user_id' => Yii::$app->user->id])
-                ->one();
-            $empCode = $employee->emp_code ?? '';
+    /**
+     * The employee's row of the monthly payslip CSV, as PayslipDoc data.
+     * $empCode is already limited to the user's own code by allowedEmpCode().
+     */
+    private function payslipData(UploadPayslip $model, string $empCode): array
+    {
+        $employee = $empCode !== ''
+            ? Developer::find()->where(['emp_code' => $empCode])->one()
+            : Developer::find()->where(['user_id' => Yii::$app->user->id])->one();
+        if ($empCode === '') {
+            $empCode = (string)($employee->emp_code ?? '');
         }
 
-        $devName     = $employee->developer_name ?? '-';
-        $designation = $employee->designation ?? '-';
-        $pfNumber    = $employee->pf_details ?? '-';
-        $uanNumber   = $employee->uan_details ?? '-';
-        $panNumber   = $employee->pan ?? '-';
-        $esiNumber   = $employee->esi_details ?? '-';
-        $dateOfJoin  = $employee->doj ?? '-';
-        $accNumber   = $employee->account_number ?? '-';
-        $bankName    = $employee->bank ?? '-';
-        // Match Yii1 Utility::formatDatetimeToShortDate($month, 'F Y') → e.g. "March 2026"
-        $monthData   = !empty($model->month_year) ? date('F Y', strtotime($model->month_year)) : '-';
-
-        $salary = $DA = $HRA = $others = $payAfterLop = $LOP = $Late = $PF = $TDS = $ESI = $totalDeduction = $otherDeduction = $netPay = 0;
-        $employerPf = $employerEsi = $employeePf = $employeeEsi = $PT = $totalPay = 0;
-        $allowance = $incentive = 0;
-        $name = '';
-
-        if (file_exists($filePath)) {
-            $fh      = fopen($filePath, 'r');
-            $headers = fgetcsv($fh);
+        $row = [];
+        $filePath = $model->file_path ? $this->resolveFilePath($model->file_path) : null;
+        if ($filePath && file_exists($filePath) && ($fh = fopen($filePath, 'r'))) {
+            $headers = fgetcsv($fh) ?: [];
             while (($data = fgetcsv($fh)) !== false) {
-                $row = [];
+                $r = [];
                 foreach ($headers as $i => $header) {
-                    $row[strtoupper($header)] = $data[$i] ?? '';
+                    $r[strtoupper(trim((string)$header))] = $data[$i] ?? '';
                 }
-                if (isset($row['EMP CODE']) && trim($row['EMP CODE']) === $empCode) {
-                    $s = function ($v) { return floatval(str_replace(',', '', trim($v ?? ''))); };
-                    $name          = $devName;
-                    $salary        = !empty($row['BASIC']) ? $s($row['BASIC']) : 0;
-                    $DA            = !empty($row['DA']) ? $s($row['DA']) : 0;
-                    $HRA           = !empty($row['HRA']) ? $s($row['HRA']) : 0;
-                    $others        = !empty($row['OTHERS']) ? $s($row['OTHERS']) : 0;
-                    $allowance     = !empty($row['ALLOWANCE']) ? $s($row['ALLOWANCE']) : 0;
-                    $incentive     = !empty($row['INCENTIVE']) ? $s($row['INCENTIVE']) : 0;
-                    $totalPay      = !empty($row['TOTAL PAY']) ? $s($row['TOTAL PAY']) : 0;
-                    $payAfterLop   = !empty($row['PAY AFTER LOP']) ? $s($row['PAY AFTER LOP']) : 0;
-                    $Late          = !empty($row['LOP']) ? $s($row['LOP']) : 0;
-                    $TDS           = !empty($row['TDS']) ? $s($row['TDS']) : 0;
-                    $ESI           = !empty($row['ESI']) ? $s($row['ESI']) : 0;
-                    $PF            = !empty($row['PF']) ? $s($row['PF']) : 0;
-                    $PT            = !empty($row['PT']) ? $s($row['PT']) : 0;
-                    $LOP           = !empty($row['LOP (RS)']) ? $s($row['LOP (RS)']) : 0;
-                    $otherDeduction = !empty($row['OTHER DEDUCTION']) ? $s($row['OTHER DEDUCTION']) : 0;
-                    $totalDeduction = !empty($row['TOTAL DEDUCTIONS']) ? $s($row['TOTAL DEDUCTIONS']) : 0;
-                    $netPay        = !empty($row['NET PAY']) ? $s($row['NET PAY']) : 0;
-
-                    $pfCalc          = round($PF / 2, 2);
-                    $employeeEsiCalc = round(($ESI / 4) * 0.75, 2);
-                    $employerEsiCalc = round($ESI - $employeeEsiCalc, 2);
-
-                    $employerPf  = !empty($row['EMPLOYER EPF CONTRIBUTION']) ? $s($row['EMPLOYER EPF CONTRIBUTION']) : $pfCalc;
-                    $employeePf  = !empty($row['EMPLOYEE EPF CONTRIBUTION']) ? $s($row['EMPLOYEE EPF CONTRIBUTION']) : $pfCalc;
-                    $employerEsi = !empty($row['EMPLOYER ESI CONTRIBUTION']) ? $s($row['EMPLOYER ESI CONTRIBUTION']) : $employerEsiCalc;
-                    $employeeEsi = !empty($row['EMPLOYEE ESI CONTRIBUTION']) ? $s($row['EMPLOYEE ESI CONTRIBUTION']) : $employeeEsiCalc;
+                if ($empCode !== '' && isset($r['EMP CODE']) && trim($r['EMP CODE']) === $empCode) {
+                    $row = $r;
                     break;
                 }
             }
             fclose($fh);
         }
-
-        if ($LOP < 1 && $totalPay > $payAfterLop) {
-            $LOP = $totalPay - $payAfterLop;
-        }
-        $grossPay = $totalPay - ($LOP + $employerEsi + $employerPf + $otherDeduction);
-        $dojFormatted = ($dateOfJoin !== '-') ? date('d-m-Y', strtotime($dateOfJoin)) : '-';
-
-        // Logo path: absolute file path for PDF, relative URL for browser view
-        if ($isPdf) {
-            $logoPath = \backend\components\Company::logoPath();
-        } else {
-            $logoPath = \backend\components\Company::logoUrl();
+        if (!$row) {
+            throw new NotFoundHttpException('No payslip found for this employee in ' . date('F Y', strtotime($model->month_year)) . '.');
         }
 
-        $netPayWords = ucfirst(Utility::convertNumberToWords($netPay));
-
-        // Allowance / Incentive fill the empty earning cells just below "Cost to
-        // Company" (beside the Employers EPF / ESI Contribution rows). Shown only
-        // for applicable employees — the CSV carries 0 for non-applicable ones, so
-        // the cell stays blank as before.
-        $allowanceLabel = $allowance > 0 ? 'Allowance' : '';
-        $allowanceCell  = $allowance > 0 ? $allowance : '';
-        $incentiveLabel = $incentive > 0 ? 'Incentive' : '';
-        $incentiveCell  = $incentive > 0 ? $incentive : '';
-
-        $html = '
-        <html><head><style>
-            .payslip-container table { border-collapse: collapse !important; }
-            .payslip-container table td, .payslip-container table th { border: 1px solid black; border-spacing: 0 !important; padding: 5px; }
-        </style></head><body>
-        <div class="wrapper payslip-container"><div class="data-table">
-        <table border="0" align="center" cellpadding="0" cellspacing="0" style="width:700px;">
-            <tr>
-                <th colspan="5">
-                    <center><img src="' . $logoPath . '" style="height: 60px; padding: 7px 0px;"></center>
-                </th>
-            </tr>
-            <tr>
-                <th colspan="5">
-                    <center>' . \yii\helpers\Html::encode(\backend\components\Company::get('legalName')) . '</center>
-                    <center>' . \yii\helpers\Html::encode(\backend\components\Company::get('address')) . '</center>
-                </th>
-            </tr>
-            <tr><th colspan="5"><center>Pay Slip - ' . $monthData . '</center></th></tr>
-            <tr>
-                <th style="text-align: left;">Name</th>
-                <td>' . htmlspecialchars($name) . '</td>
-                <th style="text-align: left;" colspan="2">Bank Name</th>
-                <td>' . htmlspecialchars($bankName) . '</td>
-            </tr>
-            <tr>
-                <th style="text-align: left;">Date of Join</th>
-                <td>' . $dojFormatted . '</td>
-                <th style="text-align: left;" colspan="2">Account Number</th>
-                <td>' . htmlspecialchars($accNumber) . '</td>
-            </tr>
-            <tr>
-                <th style="text-align: left;">Designation</th>
-                <td>' . htmlspecialchars($designation) . '</td>
-                <th style="text-align: left;" colspan="2">PF Number</th>
-                <td>' . htmlspecialchars($pfNumber) . '</td>
-            </tr>
-            <tr>
-                <th style="text-align: left;">Emp.Code</th>
-                <td>' . htmlspecialchars($empCode) . '</td>
-                <th style="text-align: left;" colspan="2">ESI Number</th>
-                <td>' . htmlspecialchars($esiNumber) . '</td>
-            </tr>
-            <tr>
-                <th style="text-align: left;">PAN Number</th>
-                <td>' . htmlspecialchars($panNumber) . '</td>
-                <th style="text-align: left;" colspan="2">UAN Number</th>
-                <td>' . htmlspecialchars($uanNumber) . '</td>
-            </tr>
-            <tr>
-                <th>Earnings</th>
-                <th>In Rupees</th>
-                <th>Deductions</th>
-                <th>In days</th>
-                <th>In Rupees</th>
-            </tr>
-            <tr>
-                <td>Cost to Company(CTC)</td>
-                <td style="text-align: right;">' . $totalPay . '</td>
-                <td>Loss of Pay</td>
-                <td style="text-align: right;">' . $Late . '</td>
-                <td style="text-align: right;">' . $LOP . '</td>
-            </tr>
-            <tr>
-                <td>' . $allowanceLabel . '</td>
-                <td style="text-align: right;">' . $allowanceCell . '</td>
-                <td colspan="2">Employers EPF Contribution</td>
-                <td style="text-align: right;">' . $employerPf . '</td>
-            </tr>
-            <tr>
-                <td>' . $incentiveLabel . '</td>
-                <td style="text-align: right;">' . $incentiveCell . '</td>
-                <td colspan="2">Employers ESI Contribution</td>
-                <td style="text-align: right;">' . $employerEsi . '</td>
-            </tr>
-            <tr>
-                <td></td>
-                <td></td>
-                <td colspan="2">Other Deduction</td>
-                <td style="text-align: right;">' . $otherDeduction . '</td>
-            </tr>
-            <tr>
-                <td colspan="4" style="text-align: center; font-weight: bold;">Earned Gross Pay</td>
-                <td style="text-align: right;">' . $grossPay . '</td>
-            </tr>
-            <tr>
-                <td>BASIC</td>
-                <td style="text-align: right;">' . $salary . '</td>
-                <td colspan="2">Employees EPF Contribution</td>
-                <td style="text-align: right;">' . $employeePf . '</td>
-            </tr>
-            <tr>
-                <td>DA</td>
-                <td style="text-align: right;">' . $DA . '</td>
-                <td colspan="2">Employees ESI Contribution</td>
-                <td style="text-align: right;">' . $employeeEsi . '</td>
-            </tr>
-            <tr>
-                <td>HRA</td>
-                <td style="text-align: right;">' . $HRA . '</td>
-                <td colspan="2">TDS</td>
-                <td style="text-align: right;">' . $TDS . '</td>
-            </tr>
-            <tr>
-                <td>All Other allowance</td>
-                <td style="text-align: right;">' . $others . '</td>
-                <td colspan="2">Profession Tax</td>
-                <td style="text-align: right;">' . $PT . '</td>
-            </tr>
-            <tr>
-                <th colspan="4" style="text-align: center; font-weight: bold; border: 1px solid #000; padding: 5px 3px;">Net Pay</th>
-                <td style="text-align: right; border: 1px solid #000; padding: 5px 3px;">' . $netPay . '</td>
-            </tr>
-            <tr>
-                <th colspan="5" style="text-align: center; font-weight: bold; padding-top: 5px;">(' . $netPayWords . ' rupees only)</th>
-            </tr>
-        </table></div></div></body></html>';
-
-        return $html;
+        return \backend\components\PayslipDoc::fromCsv($row, $employee, $empCode, date('Y-m-01', strtotime($model->month_year)));
     }
 
     /**

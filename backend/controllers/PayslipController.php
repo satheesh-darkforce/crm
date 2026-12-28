@@ -402,44 +402,21 @@ class PayslipController extends Controller
     public function actionPrint(int $id): string
     {
         $this->layout = false;
-        $model     = $this->findModel($id);
-        $developer = $model->developer;
-        return $this->render('print', ['model' => $model, 'developer' => $developer]);
+        $model = $this->findModel($id);
+        return \backend\components\PayslipDoc::html(\backend\components\PayslipDoc::fromPayslip($model), false, true);
     }
 
-    /**
-     * Download payslip as PDF via mPDF — mirrors Yii1 downloadpayslip action.
-     */
+    /** Download the payslip as a PDF (same layout as Print). */
     public function actionDownloadPdf(int $id)
     {
-        $model     = $this->findModel($id);
-        $developer = $model->developer;
+        $model = $this->findModel($id);
+        $doc   = \backend\components\PayslipDoc::fromPayslip($model);
 
-        $this->layout = false;
-        $html = $this->renderPartial('print', ['model' => $model, 'developer' => $developer, 'isPdf' => true]);
-
-        $tempDir = Yii::getAlias('@runtime/mpdf');
-        if (!is_dir($tempDir)) {
-            mkdir($tempDir, 0777, true);
-        }
-
-        $mpdf = new \Mpdf\Mpdf([
-            'tempDir'       => $tempDir,
-            'format'        => 'A4',
-            'margin_left'   => 0,
-            'margin_right'  => 0,
-            'margin_top'    => 0,
-            'margin_bottom' => 0,
-        ]);
-        $mpdf->WriteHTML($html);
-        $pdfContent = $mpdf->Output('', \Mpdf\Output\Destination::STRING_RETURN);
-
-        $fileName = 'PaySlip_' . date('M_Y', strtotime($model->month_year)) . '.pdf';
         $response = Yii::$app->response;
         $response->format = \yii\web\Response::FORMAT_RAW;
         $response->headers->set('Content-Type', 'application/pdf');
-        $response->headers->set('Content-Disposition', 'attachment; filename="' . $fileName . '"');
-        $response->content = $pdfContent;
+        $response->headers->set('Content-Disposition', 'attachment; filename="' . \backend\components\PayslipDoc::fileName($doc) . '"');
+        $response->content = \backend\components\PayslipDoc::pdf($doc);
         return $response;
     }
 
