@@ -322,6 +322,8 @@ class UserAccess
             'invoice/print'                     => ['invoice/printinvoice'],
             'invoice/autocomplete-invoice'      => ['invoice/autocompleteinvoice'],
             'invoice/receipts'                  => ['invoicereceipt/admin'],
+            // Payments menu: every payment received; same permission as the receipts list.
+            'invoice/payments'                  => ['invoicereceipt/admin'],
             'invoice/delete-receipt'            => ['invoicereceipt/delete'],
             'invoice/update-tds'                => ['invoice/updatetds'],
             'invoice/convert-to-invoice'        => ['invoice/converttoinvoice'],
@@ -778,6 +780,8 @@ class UserAccess
             // Stock: the list includes its history; updating stock includes seeing it.
             'product/stock'        => ['product/stock-history'],
             'product/stock-adjust' => ['product/stock', 'product/stock-history'],
+            // Payments list: its Excel export comes with it.
+            'invoice/payments'     => ['invoice/payments-export'],
             // Whoever may dispatch an invoice may also undo that dispatch.
             'invoice/dispatch'     => ['invoice/undo-dispatch'],
             'product/categories' => [

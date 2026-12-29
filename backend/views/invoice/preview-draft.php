@@ -44,12 +44,8 @@ body{margin:0;padding:0;background:#f1f3f7;font-family:-apple-system,BlinkMacSys
 </div>
 
 <div class="preview-doc-wrap">
-    <?= $this->render('_invoice_doc', [
-        'model'            => $model,
-        'imgBasePath'      => $imgBasePath,
-        'isPdf'            => false,
-        'previewInvoiceNo' => $previewInvoiceNo,
-    ]) ?>
+    <?php $doc = \backend\components\DocPdf::fromInvoice($model); if ($previewInvoiceNo !== '' && !$model->invoice_no) { $doc['no'] = $previewInvoiceNo; } ?>
+    <?= \backend\components\DocPdf::web($doc) ?>
 </div>
 
 </body>

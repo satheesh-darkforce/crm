@@ -71,6 +71,7 @@ $navGroupMap = [
     // route is project/all-project — without this entry the Projects group
     // would steal focus and collapse Work Reports.
     'project/all-project'   => 'nav-workreports',
+    'invoice/payments'      => '',               // top-level Payments link, not the Invoices group
 
     'client'                => 'nav-clients',
     'project'               => 'nav-projects',
@@ -562,6 +563,12 @@ $navAria   = fn(string $id): string => $id === $activeNav ? 'true' : 'false';
     </div>
     <?php endif; ?>
     <?php $navBlocks['invoices'] = ob_get_clean(); ?>
+
+    <?php ob_start(); ?>
+    <?php if ($nav('invoice/payments')): ?>
+    <a class="nav-link" href="<?= \yii\helpers\Url::to(['/invoice/payments']) ?>"><span class="sidebar-icon"><i class="fas fa-money-bill-wave"></i></span> Payments</a>
+    <?php endif; ?>
+    <?php $navBlocks['payments'] = ob_get_clean(); ?>
 
     <?php ob_start(); ?>
     <!-- 10. Vendors -->

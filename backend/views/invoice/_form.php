@@ -53,6 +53,46 @@ if ($isNew && !$invoice->bank_id) {
 }
 ?>
 
+<?php
+// Same card layout as Add Quotation (section blocks from delivery.css on top of the page kit).
+$this->registerCssFile('@web/css/delivery.css', ['depends' => [\backend\assets\PageUiAsset::class]]);
+$this->registerCss(<<<'CSS'
+.if .if-row > [class*="col-"] { display: flex; flex-direction: column; }
+.if .if-row > [class*="col-"] > .section-block { flex: 1 1 auto; }
+.if .section-header .if-sub { margin-left: auto; font-size: .78rem; color: var(--app-text-muted, #64748b); font-weight: 400; }
+.if .if-facts { display: flex; flex-wrap: wrap; gap: .4rem .5rem; margin-bottom: 1rem; }
+.if .if-fact { display: inline-flex; align-items: baseline; gap: .35rem; background: #f8fafc; border: 1px solid #eef1f5; border-radius: 999px; padding: .2rem .7rem; font-size: .8rem; }
+.if .if-fact b { font-weight: 500; color: var(--app-text-muted, #64748b); }
+.if .if-addr-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; flex-wrap: wrap; margin-bottom: .3rem; min-height: 1.6rem; }
+.if .if-addr-head .form-label { margin-bottom: 0; }
+.if .if-addr-head .form-check { margin: 0; min-height: 0; }
+.if .if-addr-head .form-check-label { font-size: .82rem; cursor: pointer; }
+.if .if-addr-box { min-height: 104px; border: 1px solid var(--app-border, #dbe1ea); border-radius: var(--bs-border-radius, .375rem);
+    background: #f8fafc; padding: .55rem .75rem; font-size: .875rem; color: #334155; white-space: pre-line; }
+.if .if-ship-same { min-height: 104px; border: 1px dashed var(--app-border, #dbe1ea); border-radius: var(--bs-border-radius, .375rem);
+    background: #f8fafc; padding: .55rem .75rem; font-size: .875rem; color: #334155; }
+.if .if-ship-tag { display: inline-flex; align-items: center; gap: .35rem; font-size: .72rem; font-weight: 600; color: #047857;
+    background: #ecfdf5; border-radius: 999px; padding: .1rem .55rem; margin-bottom: .35rem; white-space: nowrap; }
+.if .if-ship-mirror { white-space: pre-line; }
+.if textarea.if-addr { min-height: 104px; resize: vertical; }
+.if .if-meta input[readonly] { background: #f8fafc; font-weight: 600; letter-spacing: .02em; }
+.if .action-footer { position: sticky; bottom: 0; z-index: 5; align-items: center; justify-content: space-between; box-shadow: 0 -4px 14px rgba(15,23,42,.06) !important; }
+CSS);
+$this->registerJs(<<<'JS'
+// Shipping address: ticked = ships to the billing address, unticked = its own (required) box.
+$('#invoice-ship_same_as_billing').on('change', function () {
+    var same = this.checked;
+    $('#inv-ship-same').toggle(same);
+    $('#inv-ship-field').toggle(!same);
+    $('#invoice-shipping_address').prop('required', !same);
+    if (!same) $('#invoice-shipping_address').trigger('focus');
+}).each(function () { $('#invoice-shipping_address').prop('required', !this.checked); });
+JS);
+$shipSame = $invoice->ship_same_as_billing === null || $invoice->ship_same_as_billing === '' || (int)$invoice->ship_same_as_billing === 1;
+$invoice->ship_same_as_billing = $shipSame ? 1 : 0;
+$billName = $client ? (trim((string)$client->company_name) ?: (string)$client->client_name) : '';
+?>
+<div class="form-wrapper if">
 <?php $form = ActiveForm::begin([
     'id' => 'invoice-form',
     'options' => ['onsubmit' => 'return validate()', 'class' => 'ui-form'],
@@ -61,50 +101,89 @@ if ($isNew && !$invoice->bank_id) {
 <?= $form->errorSummary($invoice, ['class' => 'alert alert-danger', 'header' => '<p>Please fix the following:</p>']) ?>
 <p class="ui-req-note">Fields marked <b>*</b> are required.</p>
 
-<div class="row g-3 mb-3">
-    <div class="col-lg-5">
-        <div class="card border-0 shadow-sm h-100">
-            <div class="card-header ui-section d-flex align-items-center gap-2">Bill to
-                <span class="ui-pill tone-<?= $isSale ? 'warning' : 'accent' ?> ms-auto"><?= Html::encode($categoryLabel) ?></span>
+<div class="row g-3 if-row mb-3">
+    <!-- Client and addresses -->
+    <div class="col-12 col-xl-8">
+        <div class="section-block mb-0">
+            <div class="section-header">
+                <div class="header-icon"><i class="fas fa-user"></i></div>
+                <h4>Client &amp; Addresses</h4>
+                <span class="if-sub"><span class="ui-pill tone-<?= $isSale ? 'warning' : 'accent' ?>"><?= Html::encode($categoryLabel) ?></span></span>
             </div>
             <?php if ($client): ?>
-                <table class="table ui-detail mb-0">
-                    <tr><th scope="row">Invoice no.</th><td class="mono fw-semibold"><?= Html::encode($nextNo ?: 'Assigned on save') ?></td></tr>
-                    <tr><th scope="row">Company</th><td><?= Html::encode($client->company_name) ?><div class="small text-muted"><?= Html::encode($client->client_name) ?></div></td></tr>
-                    <tr><th scope="row">Client type</th><td><?= Html::encode($clientTypeLabel) ?></td></tr>
-                    <tr><th scope="row">GSTIN</th><td class="mono"><?= $client->gst_no ? Html::encode($client->gst_no) : (\backend\components\Crm::simple() ? '<span class="ui-pill plain" title="The invoice is issued without a GSTIN (B2C)">Not registered (B2C)</span>' : '<span class="ui-pill tone-warning plain">Not set</span>') ?></td></tr>
-                    <tr><th scope="row">Tax exemption</th><td><?= $client->tax_exemption == 1 ? 'Yes — ' . Html::encode($client->tax_exemption_reason) : 'No' ?></td></tr>
+                <div class="if-facts">
+                    <span class="if-fact"><b>Client</b> <?= Html::encode($billName) ?><?= trim((string)$client->client_name) !== '' && $client->client_name !== $billName ? ' · ' . Html::encode($client->client_name) : '' ?></span>
+                    <span class="if-fact"><b>Type</b> <?= Html::encode($clientTypeLabel) ?></span>
+                    <span class="if-fact"><b>GSTIN</b> <?= $client->gst_no ? '<span class="mono">' . Html::encode($client->gst_no) . '</span>' : (\backend\components\Crm::simple() ? 'Not registered (B2C)' : '<span class="text-warning">Not set</span>') ?></span>
                     <?php if (!empty($useLines) && isset($taxMode)): ?>
-                        <tr><th scope="row">GST type</th><td><?= Html::encode(\backend\components\LineItems::taxModeOptions()[(int)$taxMode] ?? '') ?>
-                            <?php if ($invoice->quotation_id && (int)$taxMode !== \backend\components\LineItems::taxModeFor($client)): ?>
-                                <div class="small text-muted">As on the quotation — the site is in <?= (int)$taxMode === \backend\components\LineItems::TAX_INTER ? 'another' : 'the same' ?> state.</div>
-                            <?php endif; ?></td></tr>
+                        <span class="if-fact"<?= $invoice->quotation_id && (int)$taxMode !== \backend\components\LineItems::taxModeFor($client) ? ' title="As on the quotation — the site is in ' . ((int)$taxMode === \backend\components\LineItems::TAX_INTER ? 'another' : 'the same') . ' state."' : '' ?>><b>GST</b> <?= Html::encode(\backend\components\LineItems::taxModeOptions()[(int)$taxMode] ?? '') ?></span>
                     <?php endif; ?>
-                    <tr><th scope="row">Address</th><td><?= nl2br(Html::encode($client->address)) ?></td></tr>
+                    <span class="if-fact"><b>Tax exemption</b> <?= $client->tax_exemption == 1 ? 'Yes — ' . Html::encode($client->tax_exemption_reason) : 'No' ?></span>
                     <?php if ((int)$client->client_type === 3 && $lutArn): ?>
-                        <tr><th scope="row">LUT ARN</th><td class="mono"><?= Html::encode($lutArn) ?></td></tr>
+                        <span class="if-fact"><b>LUT ARN</b> <span class="mono"><?= Html::encode($lutArn) ?></span></span>
                     <?php endif; ?>
-                </table>
-            <?php else: ?>
-                <div class="card-body">
-                    <?= $this->render('@backend/views/_ui/_empty', ['icon' => 'user-tie', 'title' => 'No client selected', 'small' => true,
-                        'text' => 'Start from "New tax invoice" or "New proforma" in the menu and pick the client there.']) ?>
                 </div>
+                <div class="row g-3">
+                    <div class="col-12 col-md-6">
+                        <div class="if-addr-head"><span class="form-label">Billing address</span></div>
+                        <div class="if-addr-box"><strong><?= Html::encode($billName) ?></strong>
+<?= Html::encode(trim((string)$client->address)) ?></div>
+                        <div class="form-text">Taken from the client's saved address. <?= Html::a('Edit client', ['/client/update', 'id' => $client->id], ['target' => '_blank']) ?></div>
+                    </div>
+                    <div class="col-12 col-md-6">
+                        <div class="if-addr-head">
+                            <span class="form-label">Shipping address</span>
+                            <div class="form-check">
+                                <?= Html::activeCheckbox($invoice, 'ship_same_as_billing', [
+                                    'label' => false, 'uncheck' => '0', 'value' => '1',
+                                    'class' => 'form-check-input', 'id' => 'invoice-ship_same_as_billing',
+                                ]) ?>
+                                <label class="form-check-label" for="invoice-ship_same_as_billing">Same as billing address</label>
+                            </div>
+                        </div>
+                        <div class="if-ship-same" id="inv-ship-same"<?= $shipSame ? '' : ' style="display:none"' ?>>
+                            <span class="if-ship-tag"><i class="fas fa-check"></i> Ships to the billing address</span>
+                            <div class="if-ship-mirror"><?= Html::encode(trim((string)$client->address)) ?></div>
+                        </div>
+                        <div id="inv-ship-field"<?= $shipSame ? ' style="display:none"' : '' ?>>
+                            <?= Html::activeTextInput($invoice, 'shipping_name', [
+                                'id' => 'invoice-shipping_name', 'class' => 'form-control form-control-sm mb-2', 'maxlength' => 255,
+                                'placeholder' => 'Ship-to name (optional)', 'title' => 'Leave blank to print ' . $billName,
+                            ]) ?>
+                            <?= Html::activeTextarea($invoice, 'shipping_address', [
+                                'id' => 'invoice-shipping_address', 'class' => 'form-control form-control-sm if-addr', 'rows' => 4, 'maxlength' => 1000,
+                                'placeholder' => 'Site / delivery address — door no., street, area, city, PIN',
+                            ]) ?>
+                            <div class="form-text">Printed as SHIP TO on the invoice PDF.</div>
+                        </div>
+                    </div>
+                </div>
+            <?php else: ?>
+                <?= $this->render('@backend/views/_ui/_empty', ['icon' => 'user-tie', 'title' => 'No client selected', 'small' => true,
+                    'text' => 'Start from "New tax invoice" or "New proforma" in the menu and pick the client there.']) ?>
             <?php endif; ?>
         </div>
     </div>
 
-    <div class="col-lg-7">
-        <div class="card border-0 shadow-sm h-100">
-            <div class="card-header ui-section">Invoice details</div>
-            <div class="card-body row g-3">
+    <!-- Invoice details -->
+    <div class="col-12 col-xl-4">
+        <div class="section-block if-meta mb-0">
+            <div class="section-header">
+                <div class="header-icon" style="background:#8b5cf6;"><i class="fas fa-file-invoice"></i></div>
+                <h4><?= $isProforma ? 'Proforma Details' : 'Invoice Details' ?></h4>
+            </div>
+            <div class="row g-3">
+                <div class="col-12">
+                    <label class="form-label" for="invoice-no-preview"><?= $isProforma ? 'Proforma no.' : 'Invoice no.' ?></label>
+                    <input type="text" id="invoice-no-preview" class="form-control form-control-sm" readonly value="<?= Html::encode($isNew ? ($nextNo ?: 'Assigned on save') : ($invoice->invoice_no ?: 'Assigned on save')) ?>">
+                </div>
                 <div class="col-12 required">
-                    <label class="form-label" for="invoice-title">Invoice title</label>
+                    <label class="form-label" for="invoice-title"><?= $isProforma ? 'Proforma title' : 'Invoice title' ?></label>
                     <?= Html::activeTextInput($invoice, 'title', [
-                        'class' => 'form-control form-control-sm', 'placeholder' => 'e.g. Website maintenance — November', 'required' => true, 'maxlength' => 500,
+                        'class' => 'form-control form-control-sm', 'placeholder' => 'e.g. Terrace lawn makeover — JP Nagar', 'required' => true, 'maxlength' => 500,
                     ]) ?>
                 </div>
-                <div class="col-sm-6 required<?= $hideMoney ? ' d-none' : '' ?>">
+                <div class="col-sm-6 col-xl-12 required<?= $hideMoney ? ' d-none' : '' ?>">
                     <label class="form-label" for="invoice-currency-sel">Currency</label>
                     <select id="invoice-currency-sel" name="Invoice[currency]" class="form-select form-select-sm" required>
                         <?php foreach ($currencies ?? [] as $cur): ?>
@@ -118,14 +197,14 @@ if ($isNew && !$invoice->bank_id) {
                         <?php endif; ?>
                     </select>
                 </div>
-                <div class="col-sm-6 required<?= $hideMoney ? ' d-none' : '' ?>">
+                <div class="col-sm-6 col-xl-12 required<?= $hideMoney ? ' d-none' : '' ?>">
                     <label class="form-label" for="currency_exchange_rate">Exchange rate (to ₹)</label>
                     <?= Html::activeInput('number', $invoice, 'currency_exchange_rate', [
                         'id' => 'currency_exchange_rate', 'class' => 'form-control form-control-sm text-end',
                         'min' => '1', 'max' => '10000', 'step' => '0.01', 'required' => !$hideMoney, 'placeholder' => '1.00',
                     ]) ?>
                 </div>
-                <div class="col-sm-6<?= $hideMoney ? ' d-none' : '' ?>">
+                <div class="col-sm-6 col-xl-12<?= $hideMoney ? ' d-none' : '' ?>">
                     <label class="form-label" for="transaction_charge_percent">Transaction charge %</label>
                     <?= Html::activeInput('number', $invoice, 'transaction_charge_percent', [
                         'id' => 'transaction_charge_percent', 'class' => 'form-control form-control-sm text-end',
@@ -133,7 +212,7 @@ if ($isNew && !$invoice->bank_id) {
                     ]) ?>
                     <div class="form-text">Added to each line as you add it; locked once lines exist.</div>
                 </div>
-                <div class="col-sm-6">
+                <div class="col-12">
                     <label class="form-label" for="invoice-bank-id">Payment bank</label>
                     <?= Select2::widget([
                         'name' => 'Invoice[bank_id]', 'value' => $invoice->bank_id,
@@ -147,7 +226,6 @@ if ($isNew && !$invoice->bank_id) {
         </div>
     </div>
 </div>
-
 <!-- Hidden fields for data passed via URL params -->
 <?= Html::activeHiddenInput($invoice, 'client_id') ?>
 <?= Html::activeHiddenInput($invoice, 'invoice_role') ?>
@@ -158,10 +236,10 @@ if ($isNew && !$invoice->bank_id) {
 <?= Html::hiddenInput('Invoice[lut_arn]', ($client && (int)$client->client_type === 3) ? $lutArn : '') ?>
 
 <!-- ─── Line items ─── -->
-<div class="card border-0 shadow-sm mb-3">
+<div class="section-block">
     <?php if ($useLines): ?>
-    <div class="card-header ui-section">Line items <span class="ui-section-meta">Pick products — price, unit and GST fill in; GST is worked out per item</span></div>
-    <div class="card-body">
+    <div class="section-header"><div class="header-icon" style="background:#7366ff;"><i class="fas fa-list-ul"></i></div><h4>Items</h4><span class="if-sub">Pick products — price, unit and GST fill in</span></div>
+    <div>
         <?= Html::activeHiddenInput($invoice, 'quotation_id') ?>
         <?php if ($invoice->quotation_id && ($q = \backend\models\ClientQuotation::findOne($invoice->quotation_id))): ?>
             <div class="alert alert-info py-2 small"><i class="fas fa-file-signature me-1"></i>Items copied from quotation <strong><?= Html::encode($q->quote_no) ?></strong>. You can still change them.</div>
@@ -173,8 +251,8 @@ if ($isNew && !$invoice->bank_id) {
             'errors'  => $lineErrors,
         ]) ?>
     <?php else: ?>
-    <div class="card-header ui-section">Line items <span class="ui-section-meta">Fill the first row, then press + to add it</span></div>
-    <div class="card-body">
+    <div class="section-header"><div class="header-icon" style="background:#7366ff;"><i class="fas fa-list-ul"></i></div><h4>Items</h4><span class="if-sub">Fill the first row, then press + to add it</span></div>
+    <div>
         <div class="table-responsive">
             <table class="table table-sm list-table invoice-items mb-0" id="invoice-items-table">
                 <thead class="table-light">
@@ -319,26 +397,33 @@ if ($isNew && !$invoice->bank_id) {
         </div>
     <?php endif; /* classic editor */ ?>
 
-        <!-- Terms & Conditions (optional — shown on preview/PDF only when filled) -->
-        <div class="row mt-3">
-            <div class="col-12">
-                <?= $form->field($invoice, 'terms_and_conditions')->textarea([
-                    'rows'        => 4,
-                    'class'       => 'form-control form-control-sm',
-                    'placeholder' => 'Optional. Leave blank to hide this section on the preview and PDF.',
-                    'maxlength'   => true,
-                ])->label('Terms &amp; Conditions <small class="text-muted fw-normal">(optional)</small>', ['encode' => false]) ?>
-            </div>
-        </div>
-
-        <div class="ui-form-actions mt-3">
-            <?= Html::submitButton('<i class="fas fa-eye me-1"></i>Preview', ['class' => 'btn btn-primary btn-sm px-4']) ?>
-            <span class="small text-muted">Nothing is final until you choose "Save and download" on the preview.</span>
-        </div>
     </div>
 </div>
 
+<!-- Terms & Conditions (optional — shown on the preview and PDF only when filled) -->
+<div class="section-block">
+    <div class="section-header">
+        <div class="header-icon" style="background:#0ea5e9;"><i class="fas fa-align-left"></i></div>
+        <h4>Terms &amp; Conditions</h4>
+        <span class="if-sub">Optional — printed beside the totals on the PDF</span>
+    </div>
+    <?= $form->field($invoice, 'terms_and_conditions', ['options' => ['class' => 'mb-0']])->label(false)->textarea([
+        'rows'        => 5,
+        'class'       => 'form-control form-control-sm',
+        'placeholder' => 'Optional. Leave blank to hide this section on the preview and PDF.',
+        'maxlength'   => true,
+    ]) ?>
+</div>
+
+<div class="action-footer shadow-sm">
+    <p class="text-muted mb-0 small"><i class="fas fa-info-circle me-1"></i>Check the items and both addresses. Nothing is final until you choose "Save and download" on the preview.</p>
+    <div class="d-flex gap-2 flex-wrap">
+        <?= Html::a('Cancel', [$isProforma ? 'proforma' : 'index'], ['class' => 'btn btn-outline-secondary']) ?>
+        <?= Html::submitButton('<i class="fas fa-eye me-2"></i>Preview', ['class' => 'btn btn-success']) ?>
+    </div>
+</div>
 <?php ActiveForm::end(); ?>
+</div>
 
 <?php
 // ─── GST no. warning for domestic clients (matches Yii1) ───

@@ -22,6 +22,7 @@ class GdCharts
     public const CHARTS = [
         'leadTemp'     => ['Leads by temperature', 'Open leads split into New, Cold, Warm and Hot.', ['lead/index', 'lead/my-leads']],
         'projectStage' => ['Projects by stage', 'Converted leads by project stage, from confirmation to closed.', ['lead/projects', 'lead/converted']],
+        'payments'     => ['Payments received vs pending', 'Money received and still pending on tax invoices dated in a month range, with paid, partly paid and unpaid counts.', ['invoice/index']],
         'invoiceMonth' => ['Invoices by month', 'Amount invoiced and payments received each month, with a month range.', ['invoice/index']],
         'quoteMonth'   => ['Quotations by month', 'Quotation value or count each month, split into won, open and lost.', ['client-quotation/index']],
         'funnel'       => ['Sales funnel', 'Leads, quotations, won quotations and invoices for the selected period.', ['lead/index', 'lead/my-leads']],
@@ -62,6 +63,7 @@ class GdCharts
             $out[$key] = match ($key) {
                 'leadTemp'     => self::leadTemp(),
                 'projectStage' => self::projectStage(),
+                'payments'     => self::payments(...self::range(null, null)),
                 'invoiceMonth' => self::invoiceMonth(...self::range(null, null)),
                 'quoteMonth'   => self::quoteMonth(...self::range(null, null)),
                 'funnel'       => self::funnel($since),
@@ -190,6 +192,37 @@ class GdCharts
                 'count' => (int) ($b[$m]['n'] ?? 0), 'received' => round((float) ($r[$m] ?? 0), 2)];
         }
         return ['from' => $from, 'to' => $to, 'rows' => $rows];
+    }
+
+    /**
+     * Received vs pending on the tax invoices dated in the month range (Y-m, from GdCharts::range()).
+     * Received = payments recorded on the invoice; TDS the client deducted counts as settled, not pending.
+     */
+    public static function payments(string $from, string $to): array
+    {
+        $start = $from . '-01 00:00:00';
+        $end   = date('Y-m-t 23:59:59', strtotime($to . '-01'));
+        $net  = 'COALESCE(invoice.net_total, 0)';
+        $paid = 'LEAST(COALESCE(invoice.paid_amount, 0), ' . $net . ')';
+        $tds  = 'LEAST(COALESCE(invoice.tds_amount, 0), GREATEST(' . $net . ' - ' . $paid . ', 0))';
+        $due  = 'GREATEST(' . $net . ' - ' . $paid . ' - ' . $tds . ', 0)';
+        $row = self::taxInvoices()->andWhere(['between', 'invoice.invoice_date', $start, $end])->select([
+            'billed' => "SUM($net)", 'paid' => "SUM($paid)", 'tds' => "SUM($tds)", 'due' => "SUM($due)", 'n' => 'COUNT(*)',
+            'nPaid'    => "SUM($due <= 0)",
+            'nPartial' => "SUM($due > 0 AND $paid > 0)",
+            'nUnpaid'  => "SUM($due > 0 AND $paid <= 0)",
+        ])->asArray()->one() ?: [];
+        $url = fn($status) => \yii\helpers\Url::to(['/invoice/index', 'payment_status' => $status]);
+        $items = [
+            ['label' => 'Received', 'value' => round((float) ($row['paid'] ?? 0), 2), 'status' => 'good'],
+            ['label' => 'Pending', 'value' => round((float) ($row['due'] ?? 0), 2), 'status' => 'warning'],
+        ];
+        if ((float) ($row['tds'] ?? 0) > 0) {
+            $items[] = ['label' => 'TDS deducted', 'value' => round((float) $row['tds'], 2), 'other' => true];
+        }
+        return ['from' => $from, 'to' => $to, 'items' => $items, 'billed' => round((float) ($row['billed'] ?? 0), 2), 'count' => (int) ($row['n'] ?? 0),
+            'paid' => (int) ($row['nPaid'] ?? 0), 'partial' => (int) ($row['nPartial'] ?? 0), 'unpaid' => (int) ($row['nUnpaid'] ?? 0),
+            'urls' => ['paid' => $url(Invoice::PAYMENT_STATUS_PAID), 'partial' => $url(Invoice::PAYMENT_STATUS_PARTIAL), 'unpaid' => $url(Invoice::PAYMENT_STATUS_UNPAID)]];
     }
 
     /** Outstanding balance by invoice age (days since the invoice date). */

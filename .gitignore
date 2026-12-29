@@ -103,6 +103,10 @@ desktop.ini
 /*.txt
 /docs/
 
+# Reference PDFs in the project root (sample invoice / quotation / proforma
+# the PDF template in backend/views/_ui/_pdf_doc.php is modelled on) — local only
+/*.pdf
+
 # ─── Archives / exports ───────────────────────────────────────
 *.zip
 *.rar

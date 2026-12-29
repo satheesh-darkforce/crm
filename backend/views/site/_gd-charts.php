@@ -22,8 +22,8 @@ $this->registerJsFile('@web/js/gd-charts.js?v=' . (@filemtime(Yii::getAlias('@we
 $this->registerJs('window.GD_CHARTS = ' . Json::htmlEncode(['data' => $charts, 'url' => Url::to(['/site/index'])]) . ';', \yii\web\View::POS_HEAD);
 
 $icons = ['leadTemp' => 'fa-temperature-half', 'projectStage' => 'fa-diagram-project', 'invoiceMonth' => 'fa-receipt',
-    'quoteMonth' => 'fa-file-signature', 'funnel' => 'fa-filter', 'ageing' => 'fa-hourglass-half', 'topClients' => 'fa-trophy', 'stock' => 'fa-boxes-stacked'];
-$subs = ['leadTemp' => 'Open leads now', 'projectStage' => 'Converted leads now', 'invoiceMonth' => 'Invoiced and received',
+    'quoteMonth' => 'fa-file-signature', 'payments' => 'fa-indian-rupee-sign', 'funnel' => 'fa-filter', 'ageing' => 'fa-hourglass-half', 'topClients' => 'fa-trophy', 'stock' => 'fa-boxes-stacked'];
+$subs = ['payments' => 'Tax invoices dated in the range', 'leadTemp' => 'Open leads now', 'projectStage' => 'Converted leads now', 'invoiceMonth' => 'Invoiced and received',
     'quoteMonth' => 'Won, open and lost', 'funnel' => ucfirst($when), 'ageing' => 'Still to collect, by invoice age',
     'topClients' => 'Billed, ' . $when, 'stock' => 'Active products'];
 $presets = ['6' => 'Last 6 months', '12' => 'Last 12 months', 'fy' => 'This financial year', 'lfy' => 'Last financial year'];
@@ -35,7 +35,9 @@ $presets = ['6' => 'Last 6 months', '12' => 'Last 12 months', 'fy' => 'This fina
     <?php endif; ?>
 </div>
 <div class="row g-3 mb-3 gd-charts">
-    <?php foreach ($charts as $key => $data): [$title] = GdCharts::CHARTS[$key]; $monthly = in_array($key, ['invoiceMonth', 'quoteMonth'], true); ?>
+    <?php foreach ($charts as $key => $data): [$title] = GdCharts::CHARTS[$key]; $monthly = in_array($key, ['invoiceMonth', 'quoteMonth', 'payments'], true);
+        // Payments: short ranges too, as "how much of this month's billing is in" is the usual question.
+        $opts = $key === 'payments' ? ['1' => 'This month', '3' => 'Last 3 months'] + $presets : $presets; ?>
     <div class="col-lg-6">
         <div class="card h-100 gd-chart" data-chart="<?= $key ?>">
             <div class="card-header gd-chart-head">
@@ -57,7 +59,7 @@ $presets = ['6' => 'Last 6 months', '12' => 'Last 12 months', 'fy' => 'This fina
             <div class="gd-chart-filter">
                 <label class="visually-hidden" for="<?= $key ?>-preset">Range</label>
                 <select class="form-select form-select-sm" id="<?= $key ?>-preset" data-preset>
-                    <?php foreach ($presets as $v => $l): ?><option value="<?= $v ?>" <?= (string)$v === '12' ? 'selected' : '' ?>><?= $l ?></option><?php endforeach; ?>
+                    <?php foreach ($opts as $v => $l): ?><option value="<?= $v ?>" <?= (string)$v === '12' ? 'selected' : '' ?>><?= $l ?></option><?php endforeach; ?>
                     <option value="custom">Custom</option>
                 </select>
                 <label class="visually-hidden" for="<?= $key ?>-from">From month</label>

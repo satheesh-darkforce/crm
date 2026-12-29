@@ -11,12 +11,12 @@ return [
     // Sidebar (see HIDDEN_MODULES.md). Only the groups listed here are shown, in this
     // order; every other group stays in views/layouts/main.php and its routes keep
     // working. To bring one back, add its key (e.g. 'projects', 'amc', 'vendors').
-    'sidebar.groups' => ['dashboard', 'clients', 'products', 'quotations', 'invoices', 'reviews', 'mail', 'whatsapp', 'employees', 'hr', 'payslip', 'leads', 'settings'],
+    'sidebar.groups' => ['dashboard', 'clients', 'products', 'quotations', 'invoices', 'payments', 'reviews', 'mail', 'whatsapp', 'employees', 'hr', 'payslip', 'leads', 'settings'],
     // The same groups under section labels (old Green Divine admin style); '' = no label.
     // When set, this decides the order — keep it in step with sidebar.groups.
     'sidebar.sections' => [
         ''          => ['dashboard'],
-        'Sales'     => ['leads', 'clients', 'quotations', 'invoices', 'reviews', 'mail', 'whatsapp'],
+        'Sales'     => ['leads', 'clients', 'quotations', 'invoices', 'payments', 'reviews', 'mail', 'whatsapp'],
         'Catalogue' => ['products'],
         'Team'      => ['employees', 'hr', 'payslip'],
         'Settings'  => ['settings'],
@@ -42,9 +42,10 @@ return [
         'state'     => 'Karnataka',
         'stateCode' => '29',
         'phone'     => '+91 97399 90899',
-        'email'     => '',
+        'email'     => 'wecare@greendivine.in',
         'website'   => 'www.greendivine.in',
-        'gstin'     => '',
+        'gstin'     => '29BFRPK0333M1Z0',
+        'pan'       => 'BFRPK0333M',
         'logo'      => 'images/logo.png',      // under backend/web
         'letterhead'=> 'images/letterhead.png', // invoice page background (logo + footer)
     ],

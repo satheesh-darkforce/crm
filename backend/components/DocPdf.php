@@ -37,16 +37,46 @@ class DocPdf
         if (!is_dir($tempDir)) {
             @mkdir($tempDir, 0775, true);
         }
-        return new Mpdf([
-            'tempDir' => $tempDir, 'format' => 'A4', 'default_font' => 'dejavusans',
-            'margin_left' => 12, 'margin_right' => 12, 'margin_top' => 9, 'margin_bottom' => 12,
+        return new Mpdf(self::fontConfig() + [
+            'tempDir' => $tempDir, 'format' => 'A4',
+            'margin_left' => self::PAGE['margin-left'], 'margin_right' => self::PAGE['margin-right'],
+            'margin_top' => self::PAGE['margin-top'], 'margin_bottom' => self::PAGE['margin-bottom'],
             'margin_header' => 0, 'margin_footer' => 5,
         ]);
+    }
+
+    /** Page margins (mm) of the reference invoice: content 30pt from the left/right edges, title 15pt from the top. */
+    public const PAGE = ['margin-left' => 10.6, 'margin-right' => 10.6, 'margin-top' => 5.5, 'margin-bottom' => 10];
+
+    /**
+     * mPDF font settings for quotations, invoices and proformas: Roboto (backend/web/fonts/roboto,
+     * Apache 2.0) with DejaVu Sans standing in for any character Roboto lacks (☛ and the like).
+     */
+    public static function fontConfig(): array
+    {
+        $defaults = (new \Mpdf\Config\ConfigVariables())->getDefaults();
+        $fonts    = (new \Mpdf\Config\FontVariables())->getDefaults();
+        return [
+            'fontDir'          => array_merge($defaults['fontDir'], [Yii::getAlias('@backend/web/fonts/roboto')]),
+            'fontdata'         => $fonts['fontdata'] + [
+                'roboto'       => ['R' => 'Roboto-Regular.ttf', 'B' => 'Roboto-Bold.ttf', 'I' => 'Roboto-Italic.ttf'],
+                'robotomedium' => ['R' => 'Roboto-Medium.ttf'],
+            ],
+            'default_font'     => 'roboto',
+            'useSubstitutions' => true,
+            'backupSubsFont'   => ['dejavusans'],
+        ];
     }
 
     public static function html(array $d): string
     {
         return Yii::$app->view->renderFile('@backend/views/_ui/_pdf_doc.php', ['d' => $d]);
+    }
+
+    /** The same document as HTML for a web page (invoice view / preview), A4 wide. */
+    public static function web(array $d): string
+    {
+        return Yii::$app->view->renderFile('@backend/views/_ui/_pdf_doc.php', ['d' => $d, 'web' => true]);
     }
 
     /** Ready PDF bytes. */
@@ -83,7 +113,7 @@ class DocPdf
         $billName    = $client ? (trim((string)$client->company_name) ?: (string)$client->client_name) : '';
         // Ship To follows the "same as billing" tick: the billing name and address, or the shipping address.
         $shipTo      = $q->shipsElsewhere()
-            ? ['name' => '', 'address' => trim((string)$q->shipping_address)]
+            ? ['name' => $billName, 'address' => trim((string)$q->shipping_address)]
             : ($billAddress !== '' ? ['name' => $billName, 'address' => $billAddress] : null);
         $byRate = [];
         foreach ($t['by_rate'] as $rate => $r) {
@@ -155,15 +185,15 @@ class DocPdf
         $client  = $inv->client;
         $snap    = array_values(array_filter(array_map('trim', preg_split('/\R|<br\s*\/?>/i', (string)$inv->to_address)), 'strlen'));
         $name    = $snap[0] ?? ($client ? (trim((string)$client->company_name) ?: (string)$client->client_name) : '');
-        $address = $snap ? implode("\n", array_slice($snap, 1)) : trim((string)($client->address ?? ''));
+        // The snapshot may end in a "GST: …" line; the GSTIN is printed on its own line already.
+        $address = $snap ? implode("\n", array_filter(array_slice($snap, 1), fn($l) => !preg_match('/^GST(IN)?\s*(No\.?)?\s*[:\-]/i', $l))) : trim((string)($client->address ?? ''));
         $gstin   = trim((string)($inv->client_gst_no ?: ($client->gst_no ?? '')));
         $bill    = self::party($client, $name, $address, $mode, $gstin);
 
-        $ship  = null;
-        $quote = $inv->quotation_id ? ClientQuotation::findOne($inv->quotation_id) : null;
-        if ($quote && ($site = $quote->getShipToAddress()) !== '' && self::norm($site) !== self::norm($address)) {
-            $ship = ['name' => '', 'address' => $site];
-        }
+        // Ship To follows the invoice's "same as billing" tick, as on quotations.
+        $ship = $inv->shipsElsewhere()
+            ? ['name' => trim((string)$inv->shipping_name) ?: $name, 'address' => trim((string)$inv->shipping_address)]
+            : ($address !== '' ? ['name' => $name, 'address' => $address] : null);
 
         $taxable = (float)$inv->grand_total;
         $paid    = null;
@@ -297,11 +327,6 @@ class DocPdf
     private static function date($v): string
     {
         return $v && strtotime((string)$v) ? date('d/m/Y', strtotime((string)$v)) : '';
-    }
-
-    private static function norm(string $s): string
-    {
-        return strtolower(preg_replace('/[^a-z0-9]+/i', '', $s));
     }
 
     /**

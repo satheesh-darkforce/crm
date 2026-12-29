@@ -1459,7 +1459,7 @@ class ClientQuotationController extends Controller
     {
         $tempDir = Yii::getAlias('@runtime/mpdf');
         if (!is_dir($tempDir)) @mkdir($tempDir, 0775, true);
-        return new Mpdf([
+        return new Mpdf(\backend\components\DocPdf::fontConfig() + [
             'tempDir'       => $tempDir,
             'margin_top'    => 30,
             'margin_bottom' => 20,
@@ -1506,8 +1506,7 @@ class ClientQuotationController extends Controller
         ]);
 
         // The quotation sheet: same layout as invoices and proformas (views/_ui/_pdf_doc.php).
-        $mpdf->AddPageByArray([
-            'margin-left' => 12, 'margin-right' => 12, 'margin-top' => 9, 'margin-bottom' => 12,
+        $mpdf->AddPageByArray(\backend\components\DocPdf::PAGE + [
             'margin-header' => 0, 'margin-footer' => 5,
             'odd-header-value' => -1, 'odd-footer-value' => -1,
         ]);

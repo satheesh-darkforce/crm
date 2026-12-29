@@ -23,6 +23,9 @@ use backend\models\BankDetail;
  * @property int    $client_id
  * @property string $lut_arn
  * @property string $to_address
+ * @property int         $ship_same_as_billing  1 = ship to the billing address
+ * @property string|null $shipping_name        consignee on the shipping address (blank = billing name)
+ * @property string|null $shipping_address     site / delivery address when not the billing address
  * @property string $invoice_date
  * @property string $invoice_prefix
  * @property string $title
@@ -106,6 +109,16 @@ class Invoice extends ActiveRecord
             [['to_address', 'tax_exempt_reason', 'terms_and_conditions'], 'string'],
             [['invoice_no', 'lut_arn', 'payment_reference_no', 'payment_cheque_no', 'currency', 'currency_in_words', 'invoice_prefix'], 'string', 'max' => 255],
             [['title'], 'string', 'max' => 500],
+            [['shipping_name', 'shipping_address'], 'trim'],
+            [['shipping_name'], 'string', 'max' => 255],
+            [['shipping_address'], 'string', 'max' => 1000],
+            [['ship_same_as_billing'], 'default', 'value' => 1],
+            [['ship_same_as_billing'], 'boolean'],
+            [
+                ['shipping_address'], 'required',
+                'when' => fn($m) => !(int)$m->ship_same_as_billing,
+                'message' => 'Enter the shipping address, or tick "Same as billing address".',
+            ],
         ];
     }
 
@@ -120,9 +133,28 @@ class Invoice extends ActiveRecord
             'payment_status'       => 'Payment Status',
             'invoice_status'       => 'Invoice Status',
             'terms_and_conditions' => 'Terms & Conditions',
+            'ship_same_as_billing' => 'Shipping address same as billing address',
+            'shipping_name'        => 'Ship-to name',
+            'shipping_address'     => 'Shipping address',
         ];
     }
 
+    public function beforeSave($insert): bool
+    {
+        // Ticked "same as billing": no separate shipping address is kept.
+        if ((int)$this->ship_same_as_billing || trim((string)$this->shipping_address) === '') {
+            $this->ship_same_as_billing = 1;
+            $this->shipping_name        = null;
+            $this->shipping_address     = null;
+        }
+        return parent::beforeSave($insert);
+    }
+
+    /** True when the goods go somewhere other than the billing address. */
+    public function shipsElsewhere(): bool
+    {
+        return !(int)$this->ship_same_as_billing && trim((string)$this->shipping_address) !== '';
+    }
     public function getClient(): \yii\db\ActiveQuery
     {
         return $this->hasOne(ClientModel::class, ['id' => 'client_id']);

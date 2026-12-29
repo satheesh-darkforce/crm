@@ -114,6 +114,7 @@
         var el = card(key); if (!el) { return; }
         el.dataset.type = 'donut';
         var total = sum(items.map(function (i) { return i.value; }));
+        var fmt = opts.money ? money : function (v) { return inr.format(v); };
         empty(el, total === 0);
         if (!total) { return; }
         draw(key, el, {
@@ -122,9 +123,9 @@
                 datasets: [{ data: items.map(function (i) { return i.value; }), backgroundColor: colours,
                     borderColor: C.surface, borderWidth: 2, hoverOffset: 6 }] },
             options: { maintainAspectRatio: false, cutout: '64%', layout: { padding: 6 },
-                plugins: { legend: { display: false }, gdCentre: { text: inr.format(total), sub: opts.unit },
+                plugins: { legend: { display: false }, gdCentre: { text: opts.money ? short(total) : inr.format(total), sub: opts.unit },
                     tooltip: Object.assign({}, tooltip, { callbacks: { label: function (c) {
-                        return ' ' + c.label + ': ' + inr.format(c.raw) + ' (' + pct(c.raw, total) + ')'; } } }) },
+                        return ' ' + c.label + ': ' + fmt(c.raw) + ' (' + pct(c.raw, total) + ')'; } } }) },
                 onClick: function (e, els) { var it = els.length && items[els[0].index]; if (it && it.url) { location.href = it.url; } },
                 onHover: function (e, els) { e.native.target.style.cursor = els.length && items[els[0].index].url ? 'pointer' : 'default'; } },
             plugins: [centreText]
@@ -135,11 +136,11 @@
                 + ' st" style="color:' + colours[i] + '"></i>' : '') + esc(it.label);
             leg += '<li' + (it.value ? '' : ' class="is-zero"') + '><span class="sw" style="background:' + colours[i] + '"></span>'
                 + (it.url ? '<a class="nm" href="' + esc(it.url) + '">' + name + '</a>' : '<span class="nm">' + name + '</span>')
-                + '<span class="vl">' + inr.format(it.value) + '</span><span class="pc">' + pct(it.value, total) + '</span></li>';
+                + '<span class="vl">' + fmt(it.value) + '</span><span class="pc">' + pct(it.value, total) + '</span></li>';
         });
         part(el, 'legend').innerHTML = leg + '</ul>';
-        table(el, ['Name', opts.unit, 'Share'], items.map(function (i) { return [i.label, inr.format(i.value), pct(i.value, total)]; }),
-            ['Total', inr.format(total), '100%']);
+        table(el, ['Name', opts.money ? 'Amount' : opts.unit, 'Share'], items.map(function (i) { return [i.label, fmt(i.value), pct(i.value, total)]; }),
+            ['Total', fmt(total), '100%']);
     }
 
     // ── single-series bars (funnel, ageing, top clients) ──
@@ -169,6 +170,17 @@
     }
 
     // ── monthly charts ──
+    function payments(p) {
+        var el = card('payments'); if (!el) { return; }
+        donut('payments', p.items, p.items.map(function (i) { return i.other ? C.grey : C.status[i.status]; }), { unit: 'invoiced', money: true });
+        if (!p.count) { part(el, 'summary').innerHTML = ''; part(el, 'legend').innerHTML = ''; part(el, 'table').innerHTML = ''; return; }
+        var rate = p.billed ? Math.round(p.items[0].value / p.billed * 100) : 0;
+        part(el, 'summary').innerHTML = '<span><b>' + esc(money(p.billed)) + '</b> invoiced</span><span><b>' + rate + '%</b> collected</span>'
+            + '<span><a href="' + esc(p.urls.paid) + '"><b>' + p.paid + '</b> paid</a></span>'
+            + '<span><a href="' + esc(p.urls.partial) + '"><b>' + p.partial + '</b> partly paid</a></span>'
+            + '<span><a href="' + esc(p.urls.unpaid) + '"><b>' + p.unpaid + '</b> unpaid</a></span>';
+    }
+
     function invoiceMonth(d) {
         var el = card('invoiceMonth'); if (!el) { return; }
         var billed = d.rows.map(function (r) { return r.billed; }), got = d.rows.map(function (r) { return r.received; });
@@ -266,7 +278,7 @@
                 .then(function () { if (mine === seq) { el.classList.remove('is-loading'); } });
         }
         preset.addEventListener('change', function () {
-            var r = { '6': back(6), '12': back(12), fy: fy(0), lfy: fy(1) }[preset.value];
+            var r = { '1': back(1), '3': back(3), '6': back(6), '12': back(12), fy: fy(0), lfy: fy(1) }[preset.value];
             if (r) { from.value = r[0]; to.value = r[1]; load(); }
         });
         [from, to].forEach(function (i) { i.addEventListener('change', function () { preset.value = 'custom'; load(); }); });
@@ -304,6 +316,7 @@
             ps.map(function (i, n) { return i.other ? C.grey : C.slots[n % C.slots.length]; }), { unit: 'Projects' });
     }
     if (D.stock) { donut('stock', D.stock.items, D.stock.items.map(function (i) { return C.status[i.status]; }), { unit: 'Products' }); }
+    if (D.payments) { wireMonthly('payments', payments); }
     if (D.invoiceMonth) { wireMonthly('invoiceMonth', invoiceMonth); }
     if (D.quoteMonth) { wireMonthly('quoteMonth', quoteMonth); }
     if (D.funnel) {

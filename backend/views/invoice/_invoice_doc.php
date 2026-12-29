@@ -37,6 +37,10 @@ $displayInvoiceNo = trim((string)($model->invoice_no ?? '')) !== ''
                         <div style="padding-left:15px;">
                             <?= nl2br(htmlspecialchars($__addr)) ?>
                         </div>
+                        <?php if ($model->shipsElsewhere()): ?>
+                        <p style="padding-bottom:0; margin:8px 0 4px 0;"><strong>Ship to</strong></p>
+                        <div style="padding-left:15px;"><?= trim((string)$model->shipping_name) !== '' ? htmlspecialchars(trim((string)$model->shipping_name)) . '<br>' : '' ?><?= nl2br(htmlspecialchars(trim((string)$model->shipping_address))) ?></div>
+                        <?php endif; ?>
                     </td>
                     <td style="vertical-align:top; width:40%; text-align:right; padding-right:60px;">
                         <?php if ((int)$model->invoice_role === 1): // Tax Invoice ?>

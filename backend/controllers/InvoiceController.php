@@ -609,6 +609,10 @@ class InvoiceController extends Controller
             }
             $invoice->quotation_id = $quote->id;
             $invoice->title        = $invoice->title ?: (string)$quote->project_name;
+            // Ship where the quotation ships.
+            $invoice->ship_same_as_billing = $quote->shipsElsewhere() ? 0 : 1;
+            $invoice->shipping_address     = $quote->shipsElsewhere() ? trim((string)$quote->shipping_address) : null;
+            $invoice->shipping_name        = null;
         }
         // Green Divine mode: rupee invoice, rate 1, no transaction charge (fields hidden for domestic clients).
         if (\backend\components\Crm::simple() && !Yii::$app->request->isPost) {
@@ -1199,6 +1203,153 @@ class InvoiceController extends Controller
     /**
      * Show all receipts for an invoice, with a form to add a new one.
      */
+    // ─── Payments (sidebar menu "Payments"): every payment received, filtered and exported ───
+
+    /** Filters of the Payments list and its export (query names). */
+    public const PAYMENT_FILTERS = ['client_id', 'invoice_no', 'payment_mode', 'doc', 'from_date', 'to_date'];
+
+    /**
+     * Payments received (invoice receipts) with their invoice and client, filtered from the query
+     * string: client, invoice no. (partial), payment mode, document (tax invoice / proforma) and
+     * receipt date range. Draft invoices never carry payments; deleted receipts are left out.
+     */
+    private function paymentsQuery(): \yii\db\ActiveQuery
+    {
+        $req = Yii::$app->request;
+        $q = InvoiceReceipt::find()->alias('r')
+            ->innerJoin(['i' => Invoice::tableName()], 'i.id = r.invoice_id')
+            ->leftJoin(['c' => ClientModel::tableName()], 'c.id = i.client_id')
+            ->where(['r.status' => 1, 'i.status' => 1]);
+        if (($v = $req->get('client_id')) !== null && $v !== '') {
+            $q->andWhere(['i.client_id' => (int)$v]);
+        }
+        if (($v = trim((string)$req->get('invoice_no', ''))) !== '') {
+            $q->andWhere(['like', 'i.invoice_no', $v]);
+        }
+        if (($v = $req->get('payment_mode')) !== null && $v !== '' && isset(InvoiceReceipt::modeOptions()[(int)$v])) {
+            $q->andWhere(['r.payment_mode' => (int)$v]);
+        }
+        $doc = $req->get('doc');
+        if ($doc === 'tax' || $doc === 'proforma') {
+            $q->andWhere(['i.invoice_role' => $doc === 'tax' ? Invoice::ROLE_TAX_INVOICE : Invoice::ROLE_PROFORMA]);
+        }
+        if ($v = $req->get('from_date')) {
+            $q->andWhere(['>=', 'r.receipt_date', $v]);
+        }
+        if ($v = $req->get('to_date')) {
+            $q->andWhere(['<=', 'r.receipt_date', $v]);
+        }
+        return $q;
+    }
+
+    /** Reference printed for a payment: bank ref. / cheque no. / PayPal ref., by mode. */
+    public static function paymentReference(InvoiceReceipt $r): string
+    {
+        return trim((string)match ((int)$r->payment_mode) {
+            InvoiceReceipt::MODE_BANK   => $r->bank_ref_no,
+            InvoiceReceipt::MODE_CHEQUE => $r->cheque_no ? 'Cheque ' . $r->cheque_no : '',
+            InvoiceReceipt::MODE_PAYPAL => $r->paypal_ref_no,
+            default                     => '',
+        });
+    }
+
+    public function actionPayments(): string
+    {
+        $query = $this->paymentsQuery();
+        $sum = (clone $query)->select([
+            'amount'   => 'SUM(COALESCE(r.receipt_amount, 0))', 'n' => 'COUNT(*)',
+            'invoices' => 'COUNT(DISTINCT r.invoice_id)', 'clients' => 'COUNT(DISTINCT i.client_id)',
+        ])->asArray()->one() ?: [];
+        $byMode = (clone $query)->select(['m' => 'r.payment_mode', 'v' => 'SUM(COALESCE(r.receipt_amount, 0))'])
+            ->groupBy('r.payment_mode')->orderBy(['v' => SORT_DESC])->asArray()->all();
+
+        $dataProvider = new ActiveDataProvider([
+            'query'      => $query->with(['invoice.client'])->orderBy(['r.receipt_date' => SORT_DESC, 'r.id' => SORT_DESC]),
+            'pagination' => ['pageSize' => 25],
+            'sort'       => false,
+        ]);
+        $clients = ClientModel::find()->where(['status' => 1])->orderBy('client_name')->all();
+        return $this->render('payments', [
+            'dataProvider' => $dataProvider,
+            'clients'      => $clients,
+            'totals'       => ['amount' => (float)($sum['amount'] ?? 0), 'count' => (int)($sum['n'] ?? 0),
+                               'invoices' => (int)($sum['invoices'] ?? 0), 'clients' => (int)($sum['clients'] ?? 0),
+                               'byMode' => array_map(fn($r) => [InvoiceReceipt::modeLabel((int)$r['m']), (float)$r['v']], $byMode)],
+        ]);
+    }
+
+    /** The Payments list as an Excel file, with the same filters (no filter = every payment). */
+    public function actionPaymentsExport()
+    {
+        $req      = Yii::$app->request;
+        $payments = $this->paymentsQuery()->with(['invoice.client'])->orderBy(['r.receipt_date' => SORT_ASC, 'r.id' => SORT_ASC])->all();
+
+        $from = $req->get('from_date'); $to = $req->get('to_date');
+        $range = $from && $to ? date('d M Y', strtotime($from)) . ' to ' . date('d M Y', strtotime($to))
+            : ($from ? 'From ' . date('d M Y', strtotime($from)) : ($to ? 'Up to ' . date('d M Y', strtotime($to)) : 'All dates'));
+
+        $spreadsheet = new Spreadsheet();
+        $sheet = $spreadsheet->getActiveSheet();
+        $sheet->setTitle('Payments');
+        $headers = ['#', 'Payment date', 'Receipt no.', 'Client', 'Company', 'Invoice no.', 'Document', 'Invoice date', 'Invoice amount', 'Payment mode', 'Reference', 'Received into', 'Remarks', 'Amount received'];
+        $last = 'N';
+        $sheet->setCellValue('A1', 'Payments received — ' . $range);
+        $sheet->mergeCells("A1:{$last}1");
+        $sheet->getStyle('A1')->getFont()->setBold(true)->setSize(13);
+        $sheet->fromArray($headers, null, 'A3');
+        $head = $sheet->getStyle("A3:{$last}3");
+        $head->getFont()->setBold(true);
+        $head->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB('E9ECEF');
+
+        $row = 4; $total = 0.0;
+        foreach ($payments as $n => $p) {
+            $inv = $p->invoice; $cl = $inv->client ?? null;
+            $amount = (float)$p->receipt_amount;
+            $total += $amount;
+            $sheet->fromArray([
+                $n + 1,
+                $p->receipt_date ? date('d M Y', strtotime($p->receipt_date)) : '',
+                (string)$p->receipt_no,
+                (string)($cl->client_name ?? ''),
+                (string)($cl->company_name ?? ''),
+                (string)($inv->invoice_no ?? ''),
+                (int)($inv->invoice_role ?? 0) === Invoice::ROLE_PROFORMA ? 'Proforma' : 'Tax invoice',
+                $inv && $inv->invoice_date ? date('d M Y', strtotime($inv->invoice_date)) : '',
+                (float)($inv->net_total ?? 0),
+                InvoiceReceipt::modeLabel((int)$p->payment_mode),
+                self::paymentReference($p),
+                trim((string)($p->bank_received_bank ?: $p->cheque_received_bank)),
+                trim(preg_replace('/\s+/', ' ', strip_tags((string)$p->payment_remarks))),
+                $amount,
+            ], null, 'A' . $row);
+            // Text cells: keep receipt / invoice numbers and references as typed.
+            foreach (['C', 'F', 'K'] as $col) {
+                $sheet->getCell($col . $row)->setValueExplicit($sheet->getCell($col . $row)->getValue(), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+            }
+            $row++;
+        }
+        $sheet->setCellValue('A' . $row, 'Total (' . count($payments) . ' payment' . (count($payments) === 1 ? '' : 's') . ')');
+        $sheet->mergeCells("A{$row}:M{$row}");
+        $sheet->setCellValue('N' . $row, $total);
+        $sheet->getStyle("A{$row}:{$last}{$row}")->getFont()->setBold(true);
+        $sheet->getStyle("A{$row}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
+        $sheet->getStyle("I4:I{$row}")->getNumberFormat()->setFormatCode('#,##0.00');
+        $sheet->getStyle("N4:N{$row}")->getNumberFormat()->setFormatCode('#,##0.00');
+        $sheet->getStyle("A3:{$last}{$row}")->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN)->getColor()->setRGB('D0D5DD');
+        foreach (range('A', $last) as $col) {
+            $sheet->getColumnDimension($col)->setAutoSize(true);
+        }
+        $sheet->getColumnDimension('M')->setAutoSize(false)->setWidth(40);
+        $sheet->freezePane('A4');
+
+        $fileName = 'Payments-' . ($from ?: 'all') . ($to ? '-to-' . $to : '') . '.xlsx';
+        $tmp = tempnam(Yii::getAlias('@runtime'), 'pay');
+        (new Xlsx($spreadsheet))->save($tmp);
+        $bytes = file_get_contents($tmp);
+        @unlink($tmp);
+        return Yii::$app->response->sendContentAsFile($bytes, $fileName, ['mimeType' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']);
+    }
+
     public function actionReceipts(int $id): string
     {
         $invoice  = $this->findModel($id);
@@ -1659,6 +1810,7 @@ class InvoiceController extends Controller
     private const FORM_FIELDS = [
         'client_id', 'title', 'invoice_category', 'project_id', 'phase_value', 'milestone_value', 'currency',
         'currency_exchange_rate', 'transaction_charge_percent', 'bank_id', 'lut_arn', 'terms_and_conditions', 'to_address',
+        'ship_same_as_billing', 'shipping_name', 'shipping_address',
     ];
 
     private function loadForm(Invoice $invoice, array $post): void
@@ -1765,7 +1917,15 @@ class InvoiceController extends Controller
         if (!$invoice->client_id || !ClientModel::find()->where(['id' => (int)$invoice->client_id, 'status' => 1])->exists()) {
             $errors[] = 'Choose an active client.';
         }
-        if (!in_array((int)$invoice->invoice_category, [Invoice::CATEGORY_SERVICE, Invoice::CATEGORY_PRODUCT], true)) {
+        $invoice->ship_same_as_billing = in_array($invoice->ship_same_as_billing, [null, ''], true) || (int)$invoice->ship_same_as_billing ? 1 : 0;
+        if (!$invoice->ship_same_as_billing && trim((string)$invoice->shipping_address) === '') {
+            $errors[] = 'Enter the shipping address, or tick "Same as billing address".';
+        } elseif (mb_strlen(trim((string)$invoice->shipping_address)) > 1000) {
+            $errors[] = 'The shipping address can be at most 1000 characters.';
+        }
+        if (mb_strlen(trim((string)$invoice->shipping_name)) > 255) {
+            $errors[] = 'The ship-to name can be at most 255 characters.';
+        }        if (!in_array((int)$invoice->invoice_category, [Invoice::CATEGORY_SERVICE, Invoice::CATEGORY_PRODUCT], true)) {
             $errors[] = 'Choose whether this is a service or sales invoice.';
         }
         if ($invoice->bank_id && !BankDetail::find()->where(['id' => (int)$invoice->bank_id, 'status' => 1])->exists()

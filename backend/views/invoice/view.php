@@ -187,12 +187,8 @@ if ($stockLines || $isDispatched):
 </div>
 <?php endif; ?>
 
-<!-- ── Invoice document (shared with print.php / download-pdf) ── -->
-<?= $this->render('_invoice_doc', [
-    'model'       => $model,
-    'imgBasePath' => $imgBasePath,
-    'isPdf'       => false,
-]) ?>
+<!-- ── Invoice document: the same template as the PDF (views/_ui/_pdf_doc.php) ── -->
+<?= \backend\components\DocPdf::web(\backend\components\DocPdf::fromInvoice($model)) ?>
 
 <?php if (!$isDraft && \common\components\UserAccess::checkAccess('mail/send') && ($mails = \backend\models\EmailLog::forDocument('invoice', (int) $model->id, 10))): ?>
 <div class="action-bar mail-history d-block" style="margin-top:16px">

@@ -98,15 +98,19 @@ class SiteController extends BaseController
         // the IT one (domains, AMC, developer tasks). See HIDDEN_MODULES.md.
         if (\backend\components\Crm::simple()) {
             $req = Yii::$app->request;
-            // Month-range filter of a dashboard chart: ?chart=invoiceMonth&from=2026-01&to=2026-12 → JSON.
+            // Month-range filter of a dashboard chart: ?chart=invoiceMonth&from=2026-01&to=2026-12 → JSON (also quoteMonth, payments).
             $chart = $req->get('chart');
-            if (in_array($chart, ['invoiceMonth', 'quoteMonth'], true)) {
+            if (in_array($chart, ['invoiceMonth', 'quoteMonth', 'payments'], true)) {
                 $C = \backend\components\GdCharts::class;
                 if (!$C::enabled($chart) || !$C::allowed($chart)) {
                     throw new \yii\web\ForbiddenHttpException('You do not have permission to see this chart.');
                 }
                 [$from, $to] = $C::range(is_string($req->get('from')) ? $req->get('from') : null, is_string($req->get('to')) ? $req->get('to') : null);
-                return $this->asJson($chart === 'invoiceMonth' ? $C::invoiceMonth($from, $to) : $C::quoteMonth($from, $to));
+                return $this->asJson(match ($chart) {
+                    'invoiceMonth' => $C::invoiceMonth($from, $to),
+                    'quoteMonth'   => $C::quoteMonth($from, $to),
+                    'payments'     => $C::payments($from, $to),
+                });
             }
             $period = \backend\components\GdDashboard::period($req->get('period'));
             $data   = \backend\components\GdDashboard::data($period);
