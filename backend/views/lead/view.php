@@ -103,6 +103,8 @@ $followState = $isClosed ? '' : Lead::followUpState($lead->meeting_reported_date
             </div>
         </div>
         <div class="ui-actions">
+            <button type="button" class="btn btn-outline-primary btn-sm" data-ui-modal="#lead-timeline-modal"
+                    data-url="<?= Url::to(['/lead/timeline', 'id' => $lead->id]) ?>"><i class="fas fa-stream me-1"></i>Timeline</button>
             <?php if ($dial): ?>
                 <?= Html::a('<i class="fas fa-phone me-1"></i>Call', 'tel:+' . $dial, ['class' => 'btn btn-success btn-sm', 'encode' => false]) ?>
                 <?php if (UserAccess::checkAccess('whatsapp/chat')): ?>
@@ -386,6 +388,18 @@ $followState = $isClosed ? '' : Lead::followUpState($lead->meeting_reported_date
                 <?php endforeach; ?>
                 </tbody>
             </table>
+        </div>
+    </div>
+
+    <div class="modal fade" id="lead-timeline-modal" tabindex="-1" aria-labelledby="lead-timeline-title" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-scrollable modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header py-2">
+                    <h6 class="modal-title" id="lead-timeline-title"><i class="fas fa-stream me-1"></i>Timeline · <?= Html::encode($lead->client_name ?: 'Lead #' . $lead->id) ?></h6>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body"></div>
+            </div>
         </div>
     </div>
 

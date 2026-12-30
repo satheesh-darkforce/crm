@@ -295,7 +295,13 @@ class WhatsApp
     public static function safeFileName(string $name): string
     {
         $name = preg_replace('/[^A-Za-z0-9._-]+/', '_', basename($name)) ?: 'file';
-        return mb_substr(trim($name, '._') ?: 'file', -120);
+        $name = mb_substr(trim($name, '._') ?: 'file', -120);
+        // SECURITY: the name comes from whoever sent the message. A script or web-page name
+        // (shell.php, page.html, x.phtml…) gets ".txt" so it can never run or render as code.
+        if (preg_match('/\.(php\d*|phtml|phar|pht|phps|inc|cgi|pl|py|sh|bat|cmd|exe|asp|aspx|jsp|s?html?|xhtml|svgz?|js|mjs|htaccess|ini)$/i', $name)) {
+            $name .= '.txt';
+        }
+        return $name;
     }
 
     // ── Templates & connection check ─────────────────────────────────────────

@@ -203,6 +203,10 @@ class EmployeeController extends Controller
                     Yii::$app->session->setFlash('error', 'Linked user account not found.');
                     return $this->render('update', compact('employee', 'user'));
                 }
+                if (!$user->mayBeManagedBy(Yii::$app->user->identity)) {
+                    Yii::$app->session->setFlash('error', 'You cannot change the password of an admin login.');
+                    return $this->render('update', compact('employee', 'user'));
+                }
                 if (strlen($rawPassword) < 6) {
                     $user->addError('password', 'Password must be at least 6 characters.');
                 } elseif ($rawPassword !== $repeatPassword) {
@@ -264,6 +268,9 @@ class EmployeeController extends Controller
         $user     = User::findOne($employee->user_id);
         if (!$user) {
             throw new NotFoundHttpException('User account not found.');
+        }
+        if (!$user->mayBeManagedBy(Yii::$app->user->identity)) {
+            throw new \yii\web\ForbiddenHttpException('You cannot reset the password of an admin login.');
         }
         $newPassword = trim(Yii::$app->request->post('new_password', ''));
         if (strlen($newPassword) < 6) {

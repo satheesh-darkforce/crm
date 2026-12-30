@@ -69,6 +69,34 @@ class SiteController extends BaseController
         ];
     }
 
+    /** Cron endpoints: open without a login, so they need the cron key instead. */
+    private const CRON_ACTIONS = ['dailyattendancecall', 'monthlypayslipcall', 'monthlyclcall'];
+
+    public function beforeAction($action): bool
+    {
+        if (in_array($action->id, self::CRON_ACTIONS, true) && !self::cronAllowed()) {
+            throw new \yii\web\ForbiddenHttpException('Not allowed.');
+        }
+        return parent::beforeAction($action);
+    }
+
+    /**
+     * SECURITY: the cron URLs regenerate payslips, credit leave and re-process attendance,
+     * so nobody on the internet may call them. With `cron.key` set in params-local.php the
+     * call must carry ?key=<that value>. Without a key only a call from this server itself
+     * (127.0.0.1, not through a proxy or tunnel) is accepted.
+     */
+    private static function cronAllowed(): bool
+    {
+        $key = (string)(Yii::$app->params['cron.key'] ?? '');
+        if ($key !== '') {
+            $given = Yii::$app->request->get('key');
+            return is_string($given) && hash_equals($key, $given);
+        }
+        $direct = !isset($_SERVER['HTTP_X_FORWARDED_FOR']) && !isset($_SERVER['HTTP_CF_CONNECTING_IP']) && !isset($_SERVER['HTTP_X_REAL_IP']);
+        return $direct && in_array($_SERVER['REMOTE_ADDR'] ?? '', ['127.0.0.1', '::1'], true);
+    }
+
     public function actions(): array
     {
         return [

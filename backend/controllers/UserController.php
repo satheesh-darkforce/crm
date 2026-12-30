@@ -47,6 +47,9 @@ class UserController extends Controller
     public function actionResetPassword(int $id): string|Response
     {
         $user = $this->findModel($id);
+        if (!$user->mayBeManagedBy(Yii::$app->user->identity)) {
+            throw new \yii\web\ForbiddenHttpException('You cannot reset the password of this login.');
+        }
 
         if (Yii::$app->request->isPost) {
             $newPassword = trim(Yii::$app->request->post('new_password', ''));
@@ -78,6 +81,9 @@ class UserController extends Controller
             throw new \yii\web\BadRequestHttpException('POST request required.');
         }
         $user         = $this->findModel($id);
+        if (!$user->mayBeManagedBy(Yii::$app->user->identity) || (int)$user->user_id === (int)Yii::$app->user->id) {
+            throw new \yii\web\ForbiddenHttpException('You cannot switch this login on or off.');
+        }
         $user->status = $user->status === User::STATUS_ACTIVE
             ? User::STATUS_INACTIVE
             : User::STATUS_ACTIVE;

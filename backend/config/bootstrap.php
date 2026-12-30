@@ -13,3 +13,6 @@ Yii::setAlias('@web', CRM_BASE_URL);
 
 // Html helper with safe text inputs for list values (see the file).
 Yii::$classMap['yii\\helpers\\Html'] = __DIR__ . '/../components/overrides/Html.php';
+
+// SECURITY: exported spreadsheets keep text such as "=HYPERLINK(…)" as text, never a formula.
+\PhpOffice\PhpSpreadsheet\Cell\Cell::setValueBinder(new \backend\components\SafeValueBinder());

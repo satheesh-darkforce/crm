@@ -1086,6 +1086,8 @@ class InvoiceController extends Controller
             $invoice->status       = 1;
             $invoice->updated_date = date('Y-m-d H:i:s');
             $invoice->updated_by   = Yii::$app->user->id;
+            $invoice->converted_at = $invoice->updated_date;   // lead timeline: "Converted to tax invoice"
+            $invoice->converted_by = Yii::$app->user->id;
             $invoice->save(false);
             // C5: ledger entries in the same transaction — a failure leaves the invoice unconfirmed.
             \common\components\AccountingUtility::accountsLedgerEntryForOutInvoice($invoice);

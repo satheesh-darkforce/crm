@@ -1,7 +1,16 @@
-Options +FollowSymlinks
+Options +FollowSymlinks -Indexes
 IndexIgnore */*
 
 RewriteEngine on
+
+# SECURITY: uploaded files are data, never code or web pages. Refuse any script or
+# page type under uploads/ (PHP and other server scripts, and HTML / SVG / JS that
+# would run in the CRM's origin), whatever the upload code let through.
+RewriteRule ^uploads/.*\.(php[0-9]*|phtml|phar|pht|phps|inc|cgi|pl|py|sh|asp|aspx|jsp|shtml|s?html?|xhtml|svgz?|js|mjs|htaccess|htpasswd|ini)$ - [F,NC,L]
+# Test entry script (debug mode, known cookie key): never over the web.
+RewriteRule ^index-test\.php$ - [F,L]
+# Hidden files never.
+RewriteRule (^|/)\.(?!well-known/) - [F,L]
 
 # if a directory or a file exists, use it directly
 RewriteCond %{REQUEST_FILENAME} !-f
@@ -9,3 +18,13 @@ RewriteCond %{REQUEST_FILENAME} !-d
 
 # otherwise forward to index.php
 RewriteRule . index.php
+
+<IfModule mod_headers.c>
+    # Browser hardening for every response (pages, files and downloads).
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set X-Frame-Options "SAMEORIGIN"
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+    Header always set Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
+    Header always unset X-Powered-By
+    Header unset X-Powered-By
+</IfModule>

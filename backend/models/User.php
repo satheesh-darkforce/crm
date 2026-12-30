@@ -132,6 +132,26 @@ class User extends ActiveRecord implements IdentityInterface
         return hash_equals($hash, sha1($password));
     }
 
+    /**
+     * SECURITY: whether $me may change this login's username or password (or reset it).
+     * Employee / HR and client logins: anyone allowed on the screen. An Admin login: an Admin
+     * or Super admin. A Super admin login: a Super admin. So HR cannot take over an Admin.
+     */
+    public function mayBeManagedBy(?self $me): bool
+    {
+        if (!$me) {
+            return false;
+        }
+        if ((int)$me->user_id === (int)$this->user_id) {
+            return true;
+        }
+        return match ((int)$this->usertype) {
+            self::TYPE_ADMIN    => $me->isAdmin(),
+            self::TYPE_SUBADMIN => $me->isAdmin() || $me->isSubAdmin(),
+            default             => true,
+        };
+    }
+
     /** True while the stored hash is the old SHA-1 kind. */
     public function needsRehash(): bool
     {

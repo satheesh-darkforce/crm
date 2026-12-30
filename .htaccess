@@ -2,13 +2,16 @@ Options -Indexes +FollowSymLinks
 RewriteEngine on
 RewriteBase /newcrm/
 
-# Public files (css, js, images, assets, uploads, webfonts) live in backend/web
+# SECURITY: only backend/web is public. Nothing else in this folder may be served
+# directly: not the source (.git, vendor, config, migrations), the database dump,
+# runtime/ (logs, sessions, generated PDFs, WhatsApp files) nor uploaded scripts.
+
+# Hidden files and folders (.git, .env, .htaccess, ...) never.
+RewriteRule (^|/)\.(?!well-known/) - [F,L]
+
+# Public files (css, js, images, assets, uploads, webfonts) live in backend/web.
 RewriteCond %{DOCUMENT_ROOT}/newcrm/backend/web/$1 -f
 RewriteRule ^(.+)$ backend/web/$1 [L]
 
-# If the file exists (including via symlinks), serve it directly
-RewriteCond %{REQUEST_FILENAME} -f
-RewriteRule ^ - [L]
-
-# Everything else goes to the Yii entry script
+# Everything else goes to the Yii entry script (it answers 404 for unknown pages).
 RewriteRule ^ backend/web/index.php [L]

@@ -94,8 +94,15 @@
             addNote($(this).val());
         }
     });
+    // Quick notes save in one click, so confirm first (easy to tap the wrong one).
     $page.on('click', '.js-quick-note', function () {
-        addNote($(this).data('note'), $(this));
+        var $btn = $(this), text = $btn.data('note');
+        Swal.fire({
+            title: 'Add this note?', text: text, icon: 'question',
+            showCancelButton: true, confirmButtonText: 'Add note', cancelButtonText: 'Cancel', focusConfirm: true
+        }).then(function (r) {
+            if (r.isConfirmed) { addNote(text, $btn); }
+        });
     });
 
     $page.on('click', '.js-note-edit', function () {

@@ -26,6 +26,8 @@ use backend\models\BankDetail;
  * @property int         $ship_same_as_billing  1 = ship to the billing address
  * @property string|null $shipping_name        consignee on the shipping address (blank = billing name)
  * @property string|null $shipping_address     site / delivery address when not the billing address
+ * @property string|null $converted_at         when the proforma was converted to a tax invoice
+ * @property int|null    $converted_by         user.user_id who converted it
  * @property string $invoice_date
  * @property string $invoice_prefix
  * @property string $title

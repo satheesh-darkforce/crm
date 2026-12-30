@@ -260,6 +260,13 @@ class LeadController extends Controller
         return $this->renderLead($id, true);
     }
 
+    /** Timeline popup on the lead page: everything that happened, with date and time. */
+    public function actionTimeline(int $id): string
+    {
+        $lead = LeadAccess::findLead($id);
+        return $this->renderAjax('_timeline', ['lead' => $lead, 'events' => \backend\components\LeadTimeline::build($lead)]);
+    }
+
     // ── Create / update ──────────────────────────────────────────────────────
 
     public function actionCreate(): string|Response

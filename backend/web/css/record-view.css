@@ -287,3 +287,27 @@
     .rv-page .rv-bar { padding: .6rem .75rem; }
     .rv-page .rv-stage { flex: 1 1 auto; }
 }
+
+/* ── Lead timeline popup (lead/_timeline.php) ─────────────────────────── */
+.lt { --lt-c: var(--app-accent); font-size: .875rem; }
+.lt-sum { color: var(--app-text-muted); font-size: .8rem; margin-bottom: .75rem; }
+.lt-day + .lt-day { margin-top: 1rem; }
+.lt-date { position: sticky; top: -1rem; z-index: 1; background: var(--app-surface, #fff); padding: .25rem 0; font-size: .75rem; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--app-text-muted); }
+.lt-list { list-style: none; margin: .25rem 0 0; padding: 0; }
+.lt-item { position: relative; display: flex; gap: .75rem; padding-bottom: .9rem; }
+.lt-item::before { content: ""; position: absolute; left: 14px; top: 30px; bottom: 0; width: 2px; background: var(--app-border-soft, #e5e7eb); }
+.lt-day:last-child .lt-item:last-child::before { display: none; }
+.lt-dot { flex: 0 0 30px; height: 30px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: .8rem; color: var(--lt-c); background: color-mix(in srgb, var(--lt-c) 14%, transparent); box-shadow: 0 0 0 2px var(--app-surface, #fff); }
+.lt-body { flex: 1; min-width: 0; padding-top: .3rem; }
+.lt-head { display: flex; justify-content: space-between; gap: .75rem; align-items: baseline; }
+.lt-title { font-weight: 600; color: var(--app-text-strong); overflow-wrap: anywhere; }
+.lt-title a { color: inherit; text-decoration: none; }
+.lt-title a:hover { color: var(--app-accent); text-decoration: underline; }
+.lt-time { flex: 0 0 auto; color: var(--app-text-muted); font-size: .78rem; font-variant-numeric: tabular-nums; }
+.lt-text { color: var(--app-text, #374151); margin-top: .1rem; overflow-wrap: anywhere; }
+.lt-by { color: var(--app-text-muted); font-size: .78rem; margin-top: .1rem; }
+.lt-item.tone-success { --lt-c: var(--rv-green, #28a745); }
+.lt-item.tone-warning { --lt-c: #b7791f; }
+.lt-item.tone-danger  { --lt-c: var(--rv-red, #dc3545); }
+.lt-item.tone-info    { --lt-c: var(--rv-teal, #17a2b8); }
+.lt-item.tone-neutral { --lt-c: #6b7280; }

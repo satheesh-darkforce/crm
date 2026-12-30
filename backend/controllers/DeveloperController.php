@@ -319,6 +319,12 @@ class DeveloperController extends Controller
                     return $this->render('update', compact('developer', 'user'));
                 }
             }
+            // SECURITY: whoever may edit employees (HR too) may not take over a stronger login.
+            // Username / password of an Admin or Super admin only by someone who may hand that role out.
+            if (($changePassword || $usernameChange) && !$creatingLogin && !$user->mayBeManagedBy(Yii::$app->user->identity)) {
+                Yii::$app->session->setFlash('error', 'You cannot change the username or password of an ' . Developer::ROLES[$oldRole]['label'] . ' login.');
+                return $this->render('update', compact('developer', 'user'));
+            }
             if ($creatingLogin || $usernameChange) {
                 $user->username = $newUsername;
                 if (!$user->validate(['username'])) {
@@ -409,6 +415,10 @@ class DeveloperController extends Controller
         $user      = $developer->user_id ? User::findOne($developer->user_id) : null;
         if (!$user) {
             Yii::$app->session->setFlash('error', $developer->developer_name . ' has no login yet — add a username and password on Edit.');
+            return $this->redirect($back);
+        }
+        if (!$user->mayBeManagedBy(Yii::$app->user->identity)) {
+            Yii::$app->session->setFlash('error', 'You cannot reset the password of an admin login.');
             return $this->redirect($back);
         }
         $newPassword = is_string($req->post('new_password')) ? $req->post('new_password') : '';

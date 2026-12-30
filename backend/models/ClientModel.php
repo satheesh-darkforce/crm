@@ -3,6 +3,7 @@
 namespace backend\models;
 
 use yii\db\ActiveRecord;
+use Yii;
 
 /**
  * Migrated from Yii1: Client model
@@ -32,6 +33,8 @@ use yii\db\ActiveRecord;
  * @property string $tax_exemption_reason
  * @property string $access_permissions
  * @property int    $status
+ * @property string|null $created_at  when the client was added (lead timeline)
+ * @property int|null    $created_by  user.user_id who added it
  */
 class ClientModel extends ActiveRecord
 {
@@ -45,6 +48,16 @@ class ClientModel extends ActiveRecord
     public static function tableName(): string
     {
         return 'client';
+    }
+
+    /** Stamp when and by whom the client was added (shown on the lead timeline). */
+    public function beforeSave($insert): bool
+    {
+        if ($insert && $this->hasAttribute('created_at') && empty($this->created_at)) {
+            $this->created_at = date('Y-m-d H:i:s');
+            $this->created_by = Yii::$app->has('user') && !Yii::$app->user->isGuest ? (int)Yii::$app->user->id : null;
+        }
+        return parent::beforeSave($insert);
     }
 
     public function rules(): array

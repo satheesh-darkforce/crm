@@ -128,10 +128,7 @@ class DocPdf
             'dateLabel' => 'Quotation Date',
             'no'        => (string)$q->quote_no,
             'date'      => self::date($q->quote_date),
-            'extra'     => array_filter([
-                'Valid Until' => $q->valid_until ? self::date($q->valid_until) : '',
-                'Project'     => trim((string)$q->project_name),
-            ]),
+            'extra'     => [],   // no Valid Until / Project under the quote number
             'billTo'    => self::party($client, $billName, $billAddress, $mode),
             'shipTo'    => $shipTo,
             'lines'     => $lines,

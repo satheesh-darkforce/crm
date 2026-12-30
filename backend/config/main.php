@@ -52,7 +52,11 @@ return [
             // browsing session and `user.authTimeout` (refreshed every request)
             // is the ONLY timeout: logout strictly after 1h of inactivity,
             // never while active.
-            'cookieParams' => ['lifetime' => 0, 'httponly' => true],
+            // SameSite=Lax: other sites cannot ride the login. Secure whenever the site is reached
+            // over HTTPS (directly, or behind a proxy / Cloudflare that says so): never sent in clear text.
+            'cookieParams' => ['lifetime' => 0, 'httponly' => true, 'samesite' => 'Lax',
+                'secure' => (!empty($_SERVER['HTTPS']) && strtolower((string)$_SERVER['HTTPS']) !== 'off')
+                    || strtolower((string)($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https'],
             // Override default /var/lib/php/sessions, which is swept every 30
             // minutes by the system cron `/etc/cron.d/php` using PHP's
             // session.gc_maxlifetime (1440s / 24 min on Debian/Ubuntu) — that
@@ -67,6 +71,15 @@ return [
                 [
                     'class' => \yii\log\FileTarget::class,
                     'levels' => ['error', 'warning'],
+                    // SECURITY: no cookies or session in the log (they would let a reader take over a
+                    // login), and passwords / tokens masked wherever a form posts them.
+                    'logVars'  => ['_GET', '_POST', '_FILES', '_SERVER'],
+                    'maskVars' => [
+                        '_SERVER.HTTP_AUTHORIZATION', '_SERVER.PHP_AUTH_USER', '_SERVER.PHP_AUTH_PW', '_SERVER.HTTP_COOKIE',
+                        '_POST._csrf-backend', '_POST.password', '_POST.LoginForm.password', '_POST.current_password',
+                        '_POST.new_password', '_POST.confirm_password', '_POST.repeat_password',
+                        '_POST.S.smtp_password', '_POST.S.wa_accessToken', '_POST.S.wa_appSecret', '_POST.S.wa_verifyToken',
+                    ],
                 ],
             ],
         ],

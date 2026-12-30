@@ -747,9 +747,9 @@ class UserAccess
             // the lead status permission and the converted list respectively.
             'lead/change-status' => ['lead/change-stage', 'lead/change-project-stage'],
             // WhatsApp chat on a lead: whoever may open the lead may chat on it.
-            // Notes timeline on the lead page: whoever may open the lead may add notes.
-            'lead/view'          => ['whatsapp/chat', 'whatsapp/send', 'whatsapp/poll', 'whatsapp/send-file', 'whatsapp/media', 'lead/add-note', 'lead/update-note'],
-            'lead/view-assigned' => ['whatsapp/chat', 'whatsapp/send', 'whatsapp/poll', 'whatsapp/send-file', 'whatsapp/media', 'lead/add-note', 'lead/update-note'],
+            // Notes and the Timeline popup on the lead page: whoever may open the lead.
+            'lead/view'          => ['whatsapp/chat', 'whatsapp/send', 'whatsapp/poll', 'whatsapp/send-file', 'whatsapp/media', 'lead/add-note', 'lead/update-note', 'lead/timeline'],
+            'lead/view-assigned' => ['whatsapp/chat', 'whatsapp/send', 'whatsapp/poll', 'whatsapp/send-file', 'whatsapp/media', 'lead/add-note', 'lead/update-note', 'lead/timeline'],
             // Project page: notes with view rights, files with edit rights.
             'project/view'       => ['project/add-note', 'project/update-note'],
             'project/update'     => ['project/upload-attachment', 'project/delete-attachment'],

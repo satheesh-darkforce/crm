@@ -95,6 +95,11 @@ class LeadController extends BaseController
 
             $file      = $_FILES[$fileKey];
             $extension = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
+            // SECURITY: documents and images only (the folder is public: a .php would run).
+            if (!in_array($extension, \backend\components\SafeUpload::ALLOWED_EXTENSIONS, true)
+                || $file['size'] > \backend\components\SafeUpload::MAX_BYTES || !is_uploaded_file($file['tmp_name'])) {
+                continue;
+            }
             $uploadDir = Yii::getAlias('@backend/web/uploads/lead_attachments/');
 
             if (!is_dir($uploadDir)) {
